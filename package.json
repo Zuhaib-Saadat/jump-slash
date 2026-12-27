@@ -1,1 +1,1 @@
-{ "name": "jump-slash", "private": true, "type": "module", "scripts": { "start": "node server.mjs", "test": "node test/looks.mjs && node test/rules.mjs && node test/ninja.mjs && node test/bot.mjs" } }
+{ "name": "jump-slash", "private": true, "type": "module", "scripts": { "start": "node server.mjs", "test": "node test/looks.mjs && node test/rules.mjs && node test/scores.mjs && node test/ninja.mjs && node test/bot.mjs" } }

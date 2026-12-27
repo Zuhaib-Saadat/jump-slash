@@ -2,6 +2,7 @@
 // are stretched by `k` as the samurai gets faster, so timing stays the same.
 // Ground is y=0. Ceilings sit at y=108, reachable only with a double jump.
 export const CEIL_Y = 108;
+export const GEM_TIER = 98;
 
 export class Builder {
   constructor(sim, x, k) { this.s = sim; this.x0 = x; this.x = x; this.k = k; }
@@ -25,11 +26,19 @@ export class Builder {
     }
     return this;
   }
+  gem(dx, y) { this.s.gems.push({ x: this.at(dx), y, kind: this.s.due.shift() || 'jade' }); return this; }
   heart(dx, y) { this.s.hearts.push({ x: this.at(dx), y }); return this; }
 }
 
 export const CHUNKS = {
   flat: [99, b => b.ground(400)], // title screen only
+  // ---- checkpoint breathers: no enemies, one gem that has to be aimed for
+  gemSky: [98, b => b.ground(320).gem(190, 94)],
+  gemStep: [98, b => b.ground(360).plat(100, 95, 38).gem(225, 104).coins(110, 50, 5)],
+  gemPit: [98, b => b.ground(120).pit(110).ground(150).gem(172, 58)],
+  gemBeam: [98, b => b.ground(320).beam(170).gem(170, 7).coins(130, 5, 3)],
+  gemSpikes: [98, b => b.ground(340).spikes(160, 22).gem(160, 62)],
+  gemRoof: [98, b => b.ground(130).pit(185).ground(170).ceil(95, 225).gem(235, 84)],
   // ---- tier 0: one idea at a time
   hopSpikes: [0, b => b.ground(260).spikes(130, 18).coins(100, 26, 5, 14, 26)],
   firstRonin: [0, b => b.ground(280).foe('ronin', 210)],
@@ -72,4 +81,10 @@ export const CHUNKS = {
   skyFight: [3, b => b.ground(100).pit(330).ground(170).plat(130, 80, 36).plat(260, 90, 58).foe('gunner', 330, 58).foe('kite', 450, 70).coins(140, 48, 4)],
   gauntlet: [3, b => b.ground(620).beam(130).foe('shield', 300).beam(440).foe('ronin', 560)],
   spikeRoof: [3, b => b.ground(560).spikesWide(130, 90).ceil(110, 240).spikes(330, 20).foe('kite', 450, 48).foe('gunner', 500)],
+  // ---- tier 4: only on a long streak
+  ninjaSquad: [4, b => b.ground(930).spikes(110, 18).ninja('leap', 370).ninja('rush', 620).ninja('low', 870)],
+  crossfire: [4, b => b.ground(700).foe('gunner', 230).foe('kite', 340, 58).foe('ronin', 440).foe('cannon', 640)],
+  demonGate: [4, b => b.ground(760).beam(130).ninja('low', 430).spikes(530, 20).foe('gunner', 700)],
+  roofRaid: [4, b => b.ground(130).pit(190).ground(450).ceil(90, 230).coins(160, 92, 3).foe('gunner', 570).foe('shield', 710)],
+  shellRush: [4, b => b.ground(760).shell(190).foe('ronin', 300).shell(400).rocket(330, 13).foe('shield', 560).foe('gunner', 710)],
 };

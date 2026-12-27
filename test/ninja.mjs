@@ -10,7 +10,7 @@ function play(move, act, speed, lead) {
   }
   return s.hurts ? 'hurt' : !f.alive ? 'win ' + f.how : 'missed';
 }
-for (const speed of [150, 190, 235]) for (const move in right) {
+for (const speed of [150, 205, 261]) for (const move in right) {
   const idle = play(move, null, speed, 0); if (idle !== 'hurt') { bad++; console.log('harmless', move, speed, idle); }
   const wins = []; for (let l = 0; l <= .7; l += .02) if (play(move, right[move], speed, l).startsWith('win')) wins.push(l);
   const ms = Math.round(wins.length * 20); console.log(move, speed, right[move], `works over a ${ms} ms window`); if (ms < 180) bad++;

@@ -25,3 +25,22 @@ for (let seed = 1; seed <= 40; seed++) {
 }
 console.log(`food every ${Math.round(metres / n)} m`); assert.ok(metres / n > 100 && metres / n < 400);
 console.log('rules ok');
+
+// ---- streak, heat and gems
+{
+  const { GEMS } = await import('../public/src/sim.js');
+  const s = flat(), top = [], due = []; s.p.inv = 0;
+  const beat = () => { s.addFoe('ronin', s.p.x + 200, 0); s.kill(s.foes.at(-1), 'slash'); };
+  for (let i = 1; i <= 40; i++) { beat(); top.push(s.heat); for (const e of s.events) if (e.type === 'checkpoint') due.push([i, e.kind]); s.events.length = 0; }
+  assert.deepEqual(due, [[3, 'jade'], [9, 'sapphire'], [10, 'star'], [15, 'amethyst'], [20, 'star'], [21, 'ruby'], [27, 'diamond'], [30, 'star'], [40, 'star']]);
+  assert.equal(s.mult, 10); assert.equal(s.heat, 5); assert.ok(top.every((h, i) => !i || h >= top[i - 1]), 'heat only climbs on a streak');
+  const was = s.score; s.gems = [{ x: s.p.x, y: 12, kind: 'ruby' }]; s.step(STEP, {}); assert.equal(s.score - was, GEMS.ruby.pts * 10);
+  s.p.inv = 0; s.hurt('ronin'); assert.deepEqual([s.mult, s.heat], [1, 0], 'a hit cools everything down');
+}
+// a real track: speed follows heat up and back down, never jumps, and gems appear only when due
+{
+  const s = new Sim(3), hold = h => { s.chain = h ? 27 : 0; }, avg = () => { let v = 0, n = 0; for (let i = 0; i < 8 / STEP; i++) { const a = s.speed; s.p.hp = 3; s.p.inv = 1; s.breakChain = () => {}; s.step(STEP, {}); assert.ok(Math.abs(s.speed - a) < 6, 'speed eases'); if (i > 5 / STEP) { v += s.speed; n++; } } return v / n; };
+  hold(false); const calm = avg(); assert.equal(s.gems.length, 0); hold(true); const hot = avg(); hold(false); const again = avg();
+  console.log(`speed: calm ${calm.toFixed(0)}, top streak ${hot.toFixed(0)}, after losing it ${again.toFixed(0)}`); assert.ok(hot > calm * 1.3 && again < calm * 1.1);
+}
+console.log('streak rules ok');

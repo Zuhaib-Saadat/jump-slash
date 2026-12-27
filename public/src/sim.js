@@ -1,10 +1,10 @@
 // Pure game rules: no drawing, no browser APIs. Runs in Node for the bot test.
-import { Builder, CHUNKS, CEIL_Y } from './chunks.js';
+import { Builder, CHUNKS, CEIL_Y, GEM_TIER } from './chunks.js';
 
 export const STEP = 1 / 120;
 export const P = {
   G: 950, JUMP: 312, JUMP2: 282, H: 24, HW: 5, ROLL_H: 11,
-  SPEED0: 150, SPEED1: 235, HP: 3,
+  SPEED0: 150, SPEED1: 190, HOT: 0.074, HP: 3, // each heat level runs 7.4% faster, 260 at most
   SLASH: 0.24, SLASH_CD: 0.30, REACH: 36, ROLL: 0.46, ROLL_MAX: 0.8,
 };
 
@@ -17,6 +17,13 @@ export const FOODS = ['apple', 'peach', 'melon', 'onigiri', 'dango', 'sushi'];
 export const GREEN = { TIME: 15, MAX: 3 };
 // Points lost for running into the level itself. Enemies and what they fire cost a heart only.
 export const COST = { spikes: 150, beam: 150, pit: 200, rocket: 150, shell: 150 };
+// Bonus gems. A gem is worth its points times the multiplier at the moment it is caught.
+export const GEMS = {
+  jade: { pts: 300 }, sapphire: { pts: 400 }, amethyst: { pts: 500 }, ruby: { pts: 600 }, diamond: { pts: 1000 }, // one per heat level
+  star: { pts: 500 }, // every 10 enemies in a row
+};
+export const HEATS = ['CALM', 'WARM', 'HOT', 'FIERCE', 'INFERNO', 'DEMON'];
+export const heatOf = mult => Math.floor(mult / 2);
 const over = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
 
 export const FOES = {
@@ -30,7 +37,8 @@ export class Sim {
   constructor(seed = 1, opts = {}) {
     this.rand = rng(seed); this.opts = opts;
     this.solids = []; this.ceils = []; this.spikes = []; this.beams = [];
-    this.foes = []; this.shots = []; this.triggers = []; this.coins = []; this.hearts = []; this.foods = [];
+    this.foes = []; this.shots = []; this.triggers = []; this.coins = []; this.hearts = []; this.foods = []; this.gems = []; this.due = []; this.gemCount = 0;
+    this.zones = [{ x: -1e9, len: 1, v: P.SPEED0 }]; this.gap = 100;
     this.events = []; this.t = 0; this.id = 0; this.lastChunk = '';
     this.p = {
       x: 0, y: 0, vy: 0, ground: true, air: 1, coyote: 0, buf: 0, slash: 0, slashCd: 0, combo: 0,
@@ -43,9 +51,17 @@ export class Sim {
     this.generate();
   }
   get dist() { return Math.max(0, Math.floor(this.p.x / 16)); }
-  get speed() { return this.opts.speed || P.SPEED0 + (P.SPEED1 - P.SPEED0) * (1 - Math.exp(-this.p.x / 16000)); }
+  // Every piece is laid out for one speed, so speed belongs to the place on the track: it eases
+  // to the next piece's speed on the plain ground in front of it.
+  get speed() {
+    if (this.opts.speed) return this.opts.speed;
+    let i = this.zones.length - 1; while (i > 0 && this.zones[i].x > this.p.x) i--;
+    const z = this.zones[i], a = this.zones[i - 1]?.v ?? z.v; return a + (z.v - a) * Math.min(1, (this.p.x - z.x) / z.len);
+  }
   // chain = enemies beaten in a row without letting one get past or being hit
-  get mult() { return Math.min(8, 1 + Math.floor(this.chain / 3)); }
+  get mult() { return Math.min(10, 1 + Math.floor(this.chain / 3)); }
+  // heat = difficulty, 0 to 5: it climbs with the streak and drops back to 0 when the streak breaks
+  get heat() { return heatOf(this.mult); }
   emit(type, x, y, data) { this.events.push({ type, x, y, ...data }); }
 
   addGround(x0, x1) {
@@ -55,10 +71,15 @@ export class Sim {
   addFoe(type, x, y, move) { this.foes.push({ id: ++this.id, type, x, y, base: y, x0: x, cd: 0, wind: 0, t: 0, alive: true, vx: 0, vy: 0, clang: 0, move, mode: 'run', passed: false }); }
 
   generate() {
-    while (this.genX < this.p.x + (this.opts.ahead || 900)) {
+    while (this.genX < this.p.x + (this.opts.ahead || 620)) {
       let name = this.opts.only;
+      const heat = this.heat, far = this.genX / 16;
+      if (!name && this.due.length) { // a checkpoint was passed: an easy stretch with a gem on it
+        const pool = Object.keys(CHUNKS).filter(n => CHUNKS[n][0] === GEM_TIER && n !== this.lastGem && (heat > 1 || n !== 'gemRoof'));
+        name = this.lastGem = pool[Math.floor(this.rand() * pool.length)];
+      }
       if (!name) {
-        const d = this.genX / 16, top = d < 90 ? 0 : d < 260 ? 1 : d < 560 ? 2 : 3;
+        const top = Math.min(4, (far < 60 ? 0 : far < 260 ? 1 : 2) + Math.ceil(heat / 2));
         const pool = Object.keys(CHUNKS).filter(n => {
           const tier = CHUNKS[n][0];
           return n !== this.lastChunk && tier <= top && (top < 2 || tier >= top - 2 && (tier > 0 || this.rand() < 0.4));
@@ -66,12 +87,14 @@ export class Sim {
         name = pool[Math.floor(this.rand() * pool.length)];
       }
       this.lastChunk = name;
-      const b = new Builder(this, this.genX, this.speed / 150);
+      const v = this.opts.speed || (P.SPEED0 + (P.SPEED1 - P.SPEED0) * (1 - Math.exp(-this.genX / 16000))) * (1 + P.HOT * heat);
+      this.zones.push({ x: this.genX - this.gap, len: this.gap, v });
+      const b = new Builder(this, this.genX, v / 150);
       const cx = this.genX;
       CHUNKS[name][1](b);
       this.genX = b.x;
-      const rest = this.opts.only ? 120 : 45 + this.rand() * 50;
-      const k = this.speed / 150;
+      const rest = this.opts.only ? 120 : heat ? 60 - heat * 3 + this.rand() * (50 - heat * 5) : 75 + this.rand() * 50; // more room to breathe when calm
+      const k = v / 150; this.gap = rest * k;
       if (++this.sinceHeart > 7 && this.rand() < 0.4) { this.sinceHeart = 0; this.hearts.push({ x: this.genX + rest * k * 0.5, y: 34 }); }
       else if (++this.sinceFood > 6 && !this.opts.only && this.rand() < 0.4) { // low ones are on the way, high ones need a jump
         this.sinceFood = 0;
@@ -82,8 +105,9 @@ export class Sim {
       this.chunkLog?.push({ name, x0: cx, x1: this.genX });
     }
     const cut = this.p.x - 500;
+    while (this.zones.length > 2 && this.zones[1].x < cut) this.zones.shift();
     for (const k of ['solids', 'ceils', 'spikes', 'beams']) if (this[k].length && this[k][0].x1 < cut) this[k] = this[k].filter(o => o.x1 > cut);
-    for (const k of ['foes', 'coins', 'hearts', 'foods']) if (this[k].length && this[k][0].x < cut) this[k] = this[k].filter(o => o.x > cut);
+    for (const k of ['foes', 'coins', 'hearts', 'foods', 'gems']) if (this[k].length && this[k][0].x < cut) this[k] = this[k].filter(o => o.x > cut);
   }
 
   // inp: { jump, slash, dive } are presses this step; { jumpHeld, diveHeld } are holds
@@ -158,6 +182,10 @@ export class Sim {
       c.got = true; if (p.green.length >= GREEN.MAX) p.green.shift(); // full: swap the oldest for a fresh one
       p.green.push(GREEN.TIME); this.emit('eat', c.x, c.y, { kind: c.kind });
     }
+    for (const c of this.gems) if (!c.got && !c.passed) {
+      if (Math.abs(c.x - p.x) < 13 && Math.abs(c.y - p.y - h / 2) < 18) { c.got = true; this.gemCount++; const pts = GEMS[c.kind].pts * this.mult; this.score += pts; this.emit('gem', c.x, c.y, { kind: c.kind, pts }); }
+      else if (c.x < p.x - 24) { c.passed = true; this.emit('gemMissed', c.x, c.y, { kind: c.kind }); }
+    }
     for (const t of this.triggers) if (!t.done && p.x > t.x) {
       t.done = true;
       if (t.type === 'rocket') this.shots.push({ type: 'rocket', x: 0, y: t.y, vx: -95, vy: 0, r: 4, wait: 0.75, t: 0 });
@@ -191,9 +219,16 @@ export class Sim {
   }
   breakChain(why) { if (this.chain) this.emit('streakLost', this.p.x, this.p.y, { chain: this.chain, mult: this.mult, why }); this.chain = 0; }
   addChain() {
-    const m = this.mult; this.chain++; this.bestChain = Math.max(this.bestChain, this.chain);
+    const m = this.mult, heat = this.heat; this.chain++; this.bestChain = Math.max(this.bestChain, this.chain);
     if (this.mult > m) this.emit('multUp', this.p.x, this.p.y, { mult: this.mult });
+    if (this.heat > heat) this.checkpoint(Object.keys(GEMS)[this.heat - 1]);
+    if (this.chain % 10 === 0) this.checkpoint('star');
   }
+  checkpoint(kind) { this.due.push(kind); this.emit('checkpoint', this.p.x, this.p.y, { kind }); }
+  // enemies still to beat before the next gem
+  get toGem() { let n = this.chain; do n++; while (n % 10 && heatOf(Math.min(10, 1 + Math.floor(n / 3))) <= heatOf(Math.min(10, 1 + Math.floor((n - 1) / 3)))); return n - this.chain; }
+  // the gem to aim for now: one on the track, or the next one due
+  get target() { return this.gems.find(g => !g.got && !g.passed)?.kind || this.due[0]; }
   kill(f, how) {
     f.alive = false; f.t = 0; f.how = how; this.kills++; this.addChain();
     const pts = (FOES[f.type].pts + (how === 'counter' ? 200 : 0)) * this.mult; this.score += pts;

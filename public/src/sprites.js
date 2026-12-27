@@ -125,6 +125,18 @@ const FOOD = {
   sushi(g) { g.ell(11.5, 15, 8.5, 3.6, '#fffaf0'); g.ell(11.5, 10.5, 9.5, 3.6, '#ff8a4a'); for (const x of [6, 10, 14, 18]) g.line(x, 8, x - 2, 13, '#ffd0a8'); g.rect(10, 7, 4, 11, '#24402e'); },
 };
 
+// ---- bonus gems, 20x20: every kind has its own shape as well as its own colour
+export const GEM_COL = { jade: '#38d880', sapphire: '#3f8cff', amethyst: '#a85cff', ruby: '#ff3050', diamond: '#a8f0ff', star: '#ffc830' };
+const ring = (n, r, turn = 0, r2 = r) => [...Array(n)].map((_, i) => { const a = turn + i / n * 6.28318, d = i % 2 ? r2 : r; return [9.5 + Math.cos(a) * d, 9.5 + Math.sin(a) * d]; });
+const GEM = {
+  jade(g, c) { g.ell(9.5, 9.5, 7, 7, c); g.ell(9.5, 9.5, 5, 5, mix(c, '#0a3020', .3)); g.ell(9.5, 9.5, 3, 3, mix(c, '#ffffff', .35)); },
+  sapphire(g, c) { g.poly([[9.5, 1], [16, 9.5], [9.5, 18], [3, 9.5]], c); g.poly([[9.5, 1], [9.5, 18], [3, 9.5]], mix(c, '#ffffff', .3)); g.line(3, 9, 16, 9, mix(c, '#0a1040', .35)); },
+  amethyst(g, c) { g.poly(ring(6, 8), c); g.poly(ring(6, 4.5), mix(c, '#ffffff', .35)); g.line(5, 14, 14, 14, mix(c, '#200840', .35)); },
+  ruby(g, c) { g.poly(ring(8, 8, .3927), c); g.rect(6, 6, 8, 8, mix(c, '#ffffff', .3)); g.rect(8, 8, 6, 6, mix(c, '#400010', .25)); },
+  diamond(g, c) { g.poly([[5, 3], [14, 3], [18, 8], [9.5, 18], [1, 8]], c); g.poly([[7, 8], [12, 8], [9.5, 17]], '#ffffff'); g.line(1, 8, 18, 8, mix(c, '#2060a0', .4)); g.line(6, 4, 8, 8, '#ffffff'); },
+  star(g, c) { g.poly(ring(10, 9, -1.5708, 4), c); g.ell(9.5, 9.5, 2.5, 2.5, '#fff6c0'); },
+};
+
 export function buildSprites() {
   const S = {};
   const foe = (name, list) => { S[name] = list.map(g => g.finish('#ffc48a').flip().canvas()); };
@@ -139,11 +151,12 @@ export function buildSprites() {
   foeN('ninjaLeap', [0, 1].map(i => ninja({ lean: 5, legs: [[6, 8 + i], [-7, 5]], blades: [[7, 0, .75], [6, 4, .95]] })));
   foeN('ninjaLow', [ninjaLow(0), ninjaLow(1)]);
   S.food = {}; for (const k in FOOD) { const g = new Grid(24, 24); FOOD[k](g); S.food[k] = g.finish('#ffffff').canvas(); }
+  S.gem = {}; for (const k in GEM) { const g = new Grid(20, 20); GEM[k](g, GEM_COL[k]); g.set(6, 6, '#ffffff'); S.gem[k] = g.finish('#ffffff').canvas(); }
   return S;
 }
 
 // ---- 3x5 pixel font
-const F = { A: '25755', B: '65656', C: '34443', D: '65556', E: '74647', F: '74644', G: '34553', H: '55755', I: '72227', J: '11152', K: '55655', L: '44447', M: '57755', N: '65555', O: '25552', P: '65644', Q: '25563', R: '65655', S: '34216', T: '72222', U: '55557', V: '55552', W: '55575', X: '55255', Y: '55222', Z: '71247', 0: '75557', 1: '26227', 2: '61247', 3: '61216', 4: '55711', 5: '74616', 6: '34757', 7: '71122', 8: '75757', 9: '75716', '!': '22202', '.': '00002', ',': '00024', ':': '02020', '-': '00700', '=': '07070', '+': '02720', '/': '11244', "'": '22000', '?': '61202', '%': '51245', '<': '12421', '>': '42124' };
+const F = { A: '25755', B: '65656', C: '34443', D: '65556', E: '74647', F: '74644', G: '34553', H: '55755', I: '72227', J: '11152', K: '55655', L: '44447', M: '57755', N: '65555', O: '25552', P: '65644', Q: '25563', R: '65655', S: '34216', T: '72222', U: '55557', V: '55552', W: '55575', X: '55255', Y: '55222', Z: '71247', 0: '75557', 1: '26227', 2: '61247', 3: '61216', 4: '55711', 5: '74616', 6: '34757', 7: '71122', 8: '75757', 9: '75716', '!': '22202', '.': '00002', ',': '00024', ':': '02020', '-': '00700', '=': '07070', '+': '02720', '/': '11244', "'": '22000', '?': '61202', '%': '51245', '#': '57575', '<': '12421', '>': '42124' };
 // the same font as an SVG path, for the menus
 export function glyphPath(s) { let d = ''; [...String(s).toUpperCase()].forEach((ch, i) => { const g = F[ch]; if (g) for (let r = 0; r < 5; r++) for (let b = 0; b < 3; b++) if (+g[r] & (4 >> b)) d += `M${i * 4 + b} ${r}h1v1h-1z`; }); return d; }
 export function textW(s, k = 1) { return (s.length * 4 - 1) * k; }

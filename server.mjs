@@ -1,16 +1,19 @@
-// Tiny static server for the game. Local only; Tailscale puts HTTPS in front of it.
+// Tiny server for the game's files and the shared high scores. Local only; Tailscale puts HTTPS in front of it.
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { Scores, api } from './scores.mjs';
 
 const root = fileURLToPath(new URL('./public', import.meta.url));
 const port = Number(process.env.PORT || 8090);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.glb': 'model/gltf-binary', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const zipped = new Map();
+const scores = api(new Scores(process.env.SCORES || fileURLToPath(new URL('./data/scores.json', import.meta.url))));
 http.createServer(async (req, res) => {
   try {
+    if (await scores(req, res)) return;
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
     let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (path.endsWith('/')) path += 'index.html';
@@ -29,5 +32,5 @@ http.createServer(async (req, res) => {
     }
     head['Content-Length'] = body.length;
     res.writeHead(200, head).end(req.method === 'HEAD' ? undefined : body);
-  } catch { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found'); }
+  } catch { if (res.headersSent) return res.end(); res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found'); }
 }).listen(port, '127.0.0.1', () => console.log(`Jump Slash on http://127.0.0.1:${port}`));

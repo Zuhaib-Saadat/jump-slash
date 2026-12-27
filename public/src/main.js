@@ -1,8 +1,9 @@
-import { Sim, STEP, P, FOES, GREEN } from './sim.js';
-import { buildSprites, mix, text, textW, burstShape, candyText, hue } from './sprites.js';
+import { Sim, STEP, P, FOES, GREEN, GEMS, HEATS, heatOf } from './sim.js';
+import { buildSprites, mix, text, textW, burstShape, candyText, hue, GEM_COL } from './sprites.js';
 import { buildHero, buildTrail } from './hero.js';
 import { DEFAULT, TRAILS, clean, randomLook } from './looks.js';
 import { makeUI } from './ui.js';
+import { net } from './net.js';
 import { audio } from './audio.js';
 import { World } from './world3d.js';
 
@@ -33,7 +34,7 @@ function layout() {
   const cw = W * scale / dpr, ch = H * scale / dpr, st = $('stage').style;
   st.width = cw + 'px'; st.height = ch + 'px'; st.left = Math.round((vw - cw) / 2 * dpr) / dpr + 'px'; st.top = '0px';
   fg.width = W; fg.height = H; c.imageSmoothingEnabled = false; world.resize(W, H);
-  const q = scale / dpr, k = W > 330 ? 7 : 5, ui = $('ui').style, top = { title: H * .15 + k * 5 + 24, pause: H * .4, over: H * .17 + 100 };
+  const q = scale / dpr, k = W > 330 ? 7 : 5, ui = $('ui').style, top = { title: H * .15 + k * 5 + 24, pause: H * .4, over: H * .17 + 111 };
   for (const n in top) ui.setProperty('--' + n, Math.round(top[n] * q) + 'px');
   ui.setProperty('--u', Math.max(1, Math.round((vw > 1200 && vh > 800 ? 3 : 2) * dpr)) / dpr + 'px'); zoom();
 }
@@ -113,11 +114,12 @@ function begin(title) {
 }
 function advance() {
   if (state === 'pause') return pause(false);
+  if (state === 'title' && !net.name) return ui.askName(advance); // players sign their scores
   if (state === 'title' || (state === 'over' && stateT > .5)) { begin(false); go('play'); audio.play(true); }
 }
-function toMenu() { bank(); begin(true); go('title'); }
+function toMenu() { if (state === 'pause') bank(); begin(true); go('title'); }
 const ui = makeUI($('ui'), {
-  look: () => look, set, start: () => advance(), resume: () => pause(false), menu: toMenu,
+  look: () => look, set, net, touch, art, start: () => advance(), resume: () => pause(false), menu: toMenu,
   setLook(k, v) { wear({ ...look, [k]: v }, k); }, random() { wear(randomLook()); }, reset() { wear({ ...DEFAULT }); },
   setSet(k, v) { set[k] = v; store.set('set', set); if (k === 'music' || k === 'sfx') { audio.volume(set); if (v && muted) setMuted(false); if (k === 'sfx') audio.sfx('kill', 2); } if (k === 'shadows') world.sun.castShadow = v; if (k === 'vibrate') buzz(40); },
   resetTips() { seen = {}; store.set('seen2', seen); }, resetBest() { best = { score: 0, dist: 0 }; store.set('best', best); },
@@ -131,6 +133,11 @@ function wear(l, k) {
   const fx = k === 'hit' || k === 'slash' || k === 'slashC'; look = l; store.set('look', look);
   if (k === 'slash' || k === 'slashC') buildTrail(look, S); else if (k !== 'hit') { buildHero(look, S); tints.clear(); ghosts = []; scarf = []; }
   if (fx || !k) { practice = Math.min(practice, .1); }
+}
+// pictures for the How to Play pages
+function art(kind, i = 0) {
+  const im = S.gem[kind] || S.food[kind] || S[kind][i], big = im.width > 30, k = document.createElement('canvas'), x = k.getContext('2d'), col = CUE[{ ninja: 'rush', ninjaLeap: 'leap', ninjaLow: 'low' }[kind]]?.[2];
+  k.width = big ? 46 : im.width; k.height = big ? 44 : im.height; if (col) { x.fillStyle = col; x.fillRect(4, 41, 38, 3); } x.drawImage(im, big ? -5 : 0, big ? -10 : 0); return k;
 }
 let practice = 0; // seconds until the next training enemy walks into the Design preview
 function train(dt) {
@@ -185,6 +192,9 @@ function onEvent(e) {
     case 'boom': burst(e.x, e.y, 34, ['#fff0b0', '#ff9a3a', '#e0452a', '#4a3a48'], 170, { g: 120, vy: 50, s: 5 }); shake = Math.max(shake, 5); break;
     case 'coin': board.bump = Math.max(board.bump, .35); burst(e.x, e.y, 5, ['#ffe08a', '#fff'], 50, { g: 0, life: .5 }); break;
     case 'heart': if (e.pts) fly(e.x, e.y, e.pts); burst(e.x, e.y, 12, ['#ff6a7a', '#fff'], 80, { g: 0 }); break;
+    case 'checkpoint': board.gem = 1; if (!word) pop(e.x + 40, e.y + 56, e.kind + ' AHEAD!', GEM_COL[e.kind]); break;
+    case 'gem': freeze = .06; board.gem = 1; board.mult = 1; glow = 1; word = { s: e.kind.toUpperCase() + '!', sub: '+' + e.pts, t: 0 }; fly(e.x, e.y, e.pts); burst(e.x, e.y, 34, [GEM_COL[e.kind], '#fff', GEM_COL[e.kind]], 230, { g: 40, life: 1.4 }); rays.push({ x: e.x, y: e.y, t: 0 }); confetti(W / 2, boardY() + 10, 40, 260); buzz(35); break;
+    case 'gemMissed': pop(sim.p.x + 40, sim.p.y + 50, 'GEM MISSED', '#b8a8d0'); break;
     case 'eat': burst(e.x, e.y, 18, ['#59e87a', '#fff', '#b8ffc8'], 110, { g: 0 }); pop(e.x, e.y + 22, '+1 GREEN HEART', '#8dffa0'); gained = 1; buzz(12); break;
     case 'fade': pop(e.x, e.y + 8, 'GREEN HEART FADED', '#9ac8a4'); break;
     case 'hurt': freeze = .09; shake = 6; flash = .28; burst(e.x, e.y, 16, e.green ? ['#59e87a', '#fff', '#1f8a4a'] : ['#d8374a', '#fff', '#8c2630'], 140); if (e.cost) fly(e.x, Math.max(e.y, 24), -e.cost); buzz(45); break;
@@ -195,7 +205,7 @@ function onEvent(e) {
 
 // Short hints the first two times each danger turns up.
 const HINTS = [
-  ['foods', 'EAT FOOD FOR A GREEN HEART'],   ['ninja', 'NINJA! DO WHAT THE BUBBLE SAYS'], ['spikes', touch ? 'SWIPE UP TO JUMP SPIKES' : 'JUMP THE SPIKES'], ['ronin', touch ? 'TAP TO SLASH' : 'SLASH THE RONIN'], ['gunner', 'JUMP THE BULLET - OR SLASH IT BACK'], ['shield', touch ? 'SWIPE UP THEN DOWN TO CRUSH SHIELDS' : 'DIVE ON SHIELDS FROM ABOVE'], ['kite', 'JUMP AND SLASH THE KITE'],
+  ['gems', 'CATCH THE GEM FOR BIG POINTS'], ['foods', 'EAT FOOD FOR A GREEN HEART'],   ['ninja', 'NINJA! DO WHAT THE BUBBLE SAYS'], ['spikes', touch ? 'SWIPE UP TO JUMP SPIKES' : 'JUMP THE SPIKES'], ['ronin', touch ? 'TAP TO SLASH' : 'SLASH THE RONIN'], ['gunner', 'JUMP THE BULLET - OR SLASH IT BACK'], ['shield', touch ? 'SWIPE UP THEN DOWN TO CRUSH SHIELDS' : 'DIVE ON SHIELDS FROM ABOVE'], ['kite', 'JUMP AND SLASH THE KITE'],
   ['cannon', 'JUMP CANNONBALLS'], ['beams', touch ? 'SWIPE DOWN TO ROLL UNDER' : 'DIVE TO ROLL UNDER'], ['ceils', touch ? 'SWIPE UP TWICE - KICK OFF THE ROOF' : 'DOUBLE JUMP - KICK OFF THE ROOF'], ['pit', touch ? 'SWIPE UP AGAIN IN THE AIR' : 'JUMP AGAIN IN THE AIR'], ['rocket', 'ROCKETS CANNOT BE SLASHED'], ['shell', 'DO NOT STAND IN THE RED RING'],
 ];
 function findHint() {
@@ -203,29 +213,29 @@ function findHint() {
   const x = sim.p.x, a = x + 90, b = x + sim.speed * 1.7, near = v => v > a && v < b;
   for (const [k, s] of HINTS) {
     if ((seen[k] || 0) >= 2) continue;
-    const hit = k === 'pit' ? sim.solids.some(q => q.kind === 'ground' && near(q.x1) && q.x1 < sim.genX - 300) : k === 'rocket' || k === 'shell' ? sim.shots.some(q => q.type === k) : sim[k] ? sim[k].some(q => near(q.x0 ?? q.x)) : sim.foes.some(f => f.alive && f.type === k && near(f.x));
+    const hit = k === 'pit' ? sim.solids.some(q => q.kind === 'ground' && near(q.x1) && q.x1 < sim.genX - 1) : k === 'rocket' || k === 'shell' ? sim.shots.some(q => q.type === k) : sim[k] ? sim[k].some(q => near(q.x0 ?? q.x)) : sim.foes.some(f => f.alive && f.type === k && near(f.x));
     if (hit) { seen[k] = (seen[k] || 0) + 1; store.set('seen2', seen); hint = { s, t: 0 }; return; }
   }
 }
 
 // ---------------------------------------------------------------- score show
 // Points fly from the kill into the counter, which only counts them once they land.
-const board = { shown: 0, bump: 0, hue: 0, mult: 0, lost: 0, minus: 0 };
+const board = { shown: 0, bump: 0, hue: 0, mult: 0, lost: 0, minus: 0, gem: 0 };
 let flyers = [], conf = [], rays = [], word = null, glow = 0, gained = 0;
-const WORDS = ['', '', 'NICE!', 'GREAT!', 'AWESOME!', 'FANTASTIC!', 'UNREAL!', 'LEGENDARY!', 'GODLIKE!'];
+const WORDS = ['', '', 'NICE!', 'GREAT!', 'AWESOME!', 'FANTASTIC!', 'UNREAL!', 'LEGENDARY!', 'GODLIKE!', 'IMMORTAL!', 'SUPREME!'];
 const boardY = () => Math.round(H - BASE + (portrait ? BASE * .3 : 21));
-function resetScore() { Object.assign(board, { shown: 0, bump: 0, mult: 0, lost: 0, minus: 0 }); gained = 0; flyers = []; conf = []; rays = []; word = null; glow = 0; }
+function resetScore() { Object.assign(board, { shown: 0, bump: 0, mult: 0, lost: 0, minus: 0, gem: 0 }); gained = 0; flyers = []; conf = []; rays = []; word = null; glow = 0; }
 function fly(x, y, pts) { if (state === 'play') flyers.push({ x: x - camX, y: H - (y - camY), pts, t: 0, a: rnd(-40, 40) }); }
 function confetti(x, y, n, sp) { for (let i = 0; i < n; i++) { const a = rnd(-3.14, 0), v = rnd(.3, 1) * sp; conf.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: rnd(.5, 1.1), h: rnd(0, 360), s: rnd(2, 4) | 0 }); } }
-function celebrate(m) { word = { s: WORDS[m] || 'WOW!', m, t: 0 }; glow = 1; board.mult = 1; board.bump = 1; shake = Math.max(shake, 4); confetti(W / 2, boardY() + 10, 46, 260); confetti(0, H * .5, 16, 200); confetti(W, H * .5, 16, 200); }
-function lost(e) { board.lost = 1; if (e.mult > 1 || e.chain > 1) pop(sim.p.x + 50, sim.p.y + 52, e.why === 'missed' ? 'MISSED ONE - STREAK LOST' : 'STREAK LOST', '#ff8a9a'); }
+function celebrate(m) { const h = heatOf(m); word = { s: WORDS[m] || 'WOW!', sub: 'SCORE X' + m + (h > heatOf(m - 1) ? ' - ' + HEATS[h] : ''), t: 0 }; glow = 1; board.mult = 1; board.bump = 1; shake = Math.max(shake, 4); confetti(W / 2, boardY() + 10, 46, 260); confetti(0, H * .5, 16, 200); confetti(W, H * .5, 16, 200); }
+function lost(e) { board.lost = 1; if (e.mult > 1 || e.chain > 1) pop(sim.p.x + 50, sim.p.y + 52, e.why === 'missed' ? 'MISSED ONE - BACK TO CALM' : 'STREAK LOST - BACK TO CALM', '#ff8a9a'); }
 function updateScore(dt) {
   for (const q of flyers) { q.t += dt; if (q.t > .55 && !q.done) { q.done = true; if (q.pts < 0) { board.minus = 1; shake = Math.max(shake, 3); audio.sfx('penalty'); continue; } board.bump = 1; board.mult = Math.max(board.mult, .5); confetti(W / 2, boardY() + 8, q.pts >= 300 ? 16 : 7, 130); audio.sfx('coin'); } } flyers = flyers.filter(q => !q.done);
   for (const q of conf) { q.t += dt; q.vy += 420 * dt; q.x += q.vx * dt; q.y += q.vy * dt; } conf = conf.filter(q => q.t < q.life);
   for (const q of rays) q.t += dt; rays = rays.filter(q => q.t < .35);
   for (const f of fingers.values()) { for (const q of f.trail) q.t += dt; }
   if (word && (word.t += dt) > 1.15) word = null;
-  board.hue += dt * (50 + sim.mult * 45); board.bump = Math.max(0, board.bump - dt * 3.2); board.mult = Math.max(0, board.mult - dt * 2); board.lost = Math.max(0, board.lost - dt * 1.4); board.minus = Math.max(0, board.minus - dt * 1.3); gained = Math.max(0, gained - dt * 2); glow = Math.max(0, glow - dt * 1.1);
+  board.hue += dt * (50 + sim.mult * 45); board.bump = Math.max(0, board.bump - dt * 3.2); board.mult = Math.max(0, board.mult - dt * 2); board.lost = Math.max(0, board.lost - dt * 1.4); board.minus = Math.max(0, board.minus - dt * 1.3); board.gem = Math.max(0, board.gem - dt * .8); audio.heat = state === 'play' ? sim.heat : 0; gained = Math.max(0, gained - dt * 2); glow = Math.max(0, glow - dt * 1.1);
   const goal = sim.score - flyers.reduce((a, q) => a + q.pts, 0), gap = goal - board.shown; board.shown += Math.abs(gap) < 2 ? gap : gap * Math.min(1, dt * 11);
 }
 function drawBoard() {
@@ -238,10 +248,35 @@ function drawBoard() {
   const L = 2 * (bw + bh); for (let i = 0; i < L; i += 4) { let x, yy; if (i < bw) { x = x0 + i; yy = y0 - 1; } else if (i < bw + bh) { x = x0 + bw - 1; yy = y0 + i - bw; } else if (i < 2 * bw + bh) { x = x0 + bw - (i - bw - bh) - 4; yy = y0 + bh - 1; } else { x = x0 - 1; yy = y0 + bh - (i - 2 * bw - bh) - 4; } c.fillStyle = B > .7 ? '#fff' : board.minus > 0 ? (i % 8 ? '#ff2a3a' : '#7a1020') : board.lost > 0 ? '#6a5a78' : hue(i / L * 720 - board.hue * 2.5, 95, 62); c.fillRect(Math.round(x), Math.round(yy), 4, i < bw || (i >= bw + bh && i < 2 * bw + bh) ? 2 : 4); }
   candyText(c, s, cx, y - 2 - B * 4, k, red ? 324 : board.hue, { step: red ? 1 : 24, white: B > .82 || board.minus > .9, wave: i => Math.sin(t * 5 + i * .8) * (.6 + m * .18) - B * 3 * Math.abs(Math.sin(i * 2 + t * 22)) });
   // three lamps fill towards the next multiplier
-  const yb = y + 5 * k + 5, n = sim.chain % 3, st = sim.chain ? 'STREAK ' + sim.chain : 'NO MISSES = BONUS', full = m >= 8, tw = textW(st), sx = Math.round(cx - (tw + 28) / 2);
+  const yb = y + 5 * k + 5, n = sim.chain % 3, st = sim.chain ? 'STREAK ' + sim.chain : 'NO MISSES = BONUS', full = m >= 10, tw = textW(st), sx = Math.round(cx - (tw + 28) / 2);
   text(c, st, sx, yb, board.lost > 0 ? '#ff8a9a' : sim.chain ? '#fff' : '#b8a8d0', 1, 0, null);
   for (let i = 0; i < 3; i++) { c.fillStyle = full || i < n ? hue(board.hue + i * 40, 100, 65) : '#4a3c60'; c.fillRect(sx + tw + 6 + i * 8, yb, 6, 5); }
   if (m > 1) { const r = 17 + Math.round(board.mult * 7 + Math.sin(t * 8)), bx = Math.min(W - r - 3, x0 + bw + 10), by = y0 + 4; c.drawImage(burstShape(r, 12, t * .8 % 6.28, hue(board.hue + 150, 95, 52), '#fff'), bx - r - 2, by - r - 2); candyText(c, 'X' + m, bx, by - 7, 3, 48, { step: 0, white: board.mult > .7 }); }
+  if (portrait) { heatMeter(cx, y0 + bh + 12, .5); gemChip(cx, y0 + bh + 34, .5); }
+  else { heatMeter(Math.max(8, Math.min(x0 - 78, W * .06)), y0 + 12, 0); gemChip(Math.min(W - 8, x0 + bw + 40 + 100), y0 + 6, 1); }
+}
+// how hard it is right now: a name and five flames
+const HEAT_COL = ['#9ac8d8', '#ffe08a', '#ffb030', '#ff7a2a', '#ff3a3a', '#d84aff'];
+function flame(x, y, col, i) { const f = Math.floor(t * 9 + i) % 2; for (const [o, k] of [[1, '#15101f'], [0, col]]) { c.fillStyle = k; c.fillRect(x + 1 - o, y + 4 - o, 5 + o * 2, 4 + o * 2); c.fillRect(x + 2 - o, y + 2 - o, 3 + o * 2, 3 + o); c.fillRect(x + 2 + f - o, y - o, 1 + o * 2, 3 + o); } if (col[1] !== '4') { c.fillStyle = '#fff6c0'; c.fillRect(x + 3, y + 5, 1, 3); } }
+function heatMeter(x, y, align) {
+  const h = sim.heat, s = HEATS[h], w = textW(s, 2) + 6 + 40; x = Math.round(x - w * align); y = Math.round(y);
+  text(c, s, x, y, HEAT_COL[h], 2); const fx = x + textW(s, 2) + 6; for (let i = 0; i < 5; i++) flame(fx + i * 8, y + 1, i < h ? HEAT_COL[i + 1] : '#4a3c60', i);
+}
+// the coloured gem to aim for and what it pays right now, or how far off the next one is
+function gemChip(x, y, align) {
+  const k = sim.target, B = board.gem;
+  if (!k) { const s = 'NEXT GEM IN ' + sim.toGem + (sim.toGem > 1 ? ' HITS' : ' HIT'); text(c, s, x, y + 8, '#b8a8d0', 1, align); return; }
+  const a = 'CATCH THE ' + k, b = '+' + GEMS[k].pts * sim.mult, w = Math.max(textW(a), textW(b, 2)) + 30, on = sim.gems.some(g => g.kind === k && !g.got && !g.passed); x = Math.round(x - w * align); y = Math.round(y);
+  c.fillStyle = on || B > 0 ? (Math.floor(t * 8) % 2 ? '#fff' : GEM_COL[k]) : GEM_COL[k]; c.fillRect(x - 1, y - 1, w + 2, 26); c.fillStyle = '#1c1430'; c.fillRect(x, y, w, 24);
+  c.drawImage(S.gem[k], x + 2, y + 2 + Math.round(Math.sin(t * 6))); text(c, a, x + 25, y + 3, '#fff', 1, 0, null); text(c, b, x + 25, y + 11, GEM_COL[k], 2, 0, null);
+}
+function drawGems() {
+  for (const q of sim.gems) if (!q.got) {
+    const x = X(q.x), bob = Math.round(Math.sin(t * 5) * 2), y = Y(q.y) + bob, col = GEM_COL[q.kind]; if (x < -40 || x > W + 40) continue;
+    c.globalAlpha = q.passed ? .1 : .16 + Math.sin(t * 8) * .05; c.fillStyle = col; const g = Y(0); c.fillRect(x - 6, 0, 12, g); c.fillRect(x - 3, 0, 6, g); c.globalAlpha = q.passed ? .4 : 1;
+    if (!q.passed) { const r = 17 + Math.round(Math.sin(t * 7) * 2); c.globalAlpha = .6; c.drawImage(burstShape(r, 9, t * 1.2 % 6.28, col, '#fff'), x - r - 2, y - r - 2); c.globalAlpha = 1; }
+    c.drawImage(S.gem[q.kind], x - 10, y - 10); if (!q.passed) text(c, '+' + GEMS[q.kind].pts * sim.mult, x, y - 27, '#fff', 1, .5); c.globalAlpha = 1;
+  }
 }
 function drawParty() {
   for (const q of rays) { const r = 14 + q.t * 130; c.globalAlpha = 1 - q.t / .35; c.drawImage(burstShape(r, 14, q.t * 3, hue(board.hue + 90, 100, 70), '#fff'), X(q.x) - Math.round(r) - 2, Y(q.y) - Math.round(r) - 2); c.globalAlpha = 1; }
@@ -250,7 +285,7 @@ function drawFlyers() {
   for (const q of flyers) { const e = Math.min(1, q.t / .55), u = e * e * (3 - 2 * e), tx = W / 2, ty = boardY() + 8, x = q.x + (tx - q.x) * u + Math.sin(u * 3.14) * q.a, y = q.y + (ty - q.y) * u - Math.sin(u * 3.14) * 46, k = q.pts >= 300 ? 3 : 2; if (state === 'play') conf.push({ x, y, vx: rnd(-20, 20), vy: rnd(-20, 20), t: 0, life: .35, h: q.pts < 0 ? 0 : board.hue + q.pts, s: 2 }); candyText(c, q.pts < 0 ? q.pts : '+' + q.pts, x, y - 8, q.pts < 0 ? 4 : k, q.pts < 0 ? 324 : board.hue + q.pts, { step: q.pts < 0 ? 1 : 14, white: q.t < .06 }); }
   for (const q of conf) { c.fillStyle = hue(q.h, 100, 64); const s = q.t > q.life * .6 ? Math.max(1, q.s - 1) : q.s; c.fillRect(Math.round(q.x), Math.round(q.y), s, Math.floor(q.t * 14 + q.h) % 2 ? s : Math.max(1, s - 2)); }
   if (glow > 0) for (let i = 0; i < 5; i++) { c.globalAlpha = glow * (.6 - i * .11); c.fillStyle = hue(board.hue * 2 + i * 40, 100, 62); const d = i * 3; c.fillRect(d, d, W - d * 2, 3); c.fillRect(d, H - d - 3, W - d * 2, 3); c.fillRect(d, d, 3, H - d * 2); c.fillRect(W - d - 3, d, 3, H - d * 2); } c.globalAlpha = 1;
-  if (word) { const z = word.t, big = z < .08 ? 2 : z < .16 ? 6 : 5, fit = Math.min(big, Math.floor(W * .92 / (word.s.length * 4))), y = Math.round(H * (portrait ? .2 : .17)) - Math.max(0, z - .8) * 60; c.globalAlpha = z > .9 ? Math.max(0, 1 - (z - .9) / .25) : 1; candyText(c, word.s, W / 2, y, fit, board.hue * 1.5, { step: 30, white: z < .1, wave: i => Math.sin(z * 16 + i) * 2 }); candyText(c, 'SCORE X' + word.m, W / 2, y + fit * 5 + 6, 2, 48, { step: 0 }); c.globalAlpha = 1; }
+  if (word) { const z = word.t, big = z < .08 ? 2 : z < .16 ? 6 : 5, fit = Math.min(big, Math.floor(W * .92 / (word.s.length * 4))), y = Math.round(H * (portrait ? .2 : .17)) - Math.max(0, z - .8) * 60; c.globalAlpha = z > .9 ? Math.max(0, 1 - (z - .9) / .25) : 1; candyText(c, word.s, W / 2, y, fit, board.hue * 1.5, { step: 30, white: z < .1, wave: i => Math.sin(z * 16 + i) * 2 }); candyText(c, word.sub, W / 2, y + fit * 5 + 6, Math.min(2, Math.floor(W * .94 / (word.sub.length * 4))) || 1, 48, { step: 0 }); c.globalAlpha = 1; }
 }
 // a crescent cut, the picture for TAP
 function slashMark(x, y, col) { c.fillStyle = col; for (let i = 0; i <= 18; i++) { const u = i / 18, w = Math.max(1, Math.round(Math.sin(u * 3.14) * 5)); c.fillRect(Math.round(x - 10 + i + 0), Math.round(y + 7 - Math.sin(u * 1.75) * 14), 2, w); } }
@@ -299,8 +334,9 @@ function update(dt) {
   const lift = Math.max(0, Math.min(12, (p.y - 40) * .16)); camLift += ((p.dead ? 0 : lift) - camLift) * Math.min(1, dt * 7);
 }
 function finish() { bank(); go('over'); }
-function bank() { // keep the score if it is a record
-  const s = Math.floor(sim.score); newBest = s > best.score && !qs.has('chunk');
+function bank() { // keep the score if it is a record, and send it to the shared table
+  const s = Math.floor(sim.score);
+  if (s > 0 && !['chunk', 'speed', 'debug'].some(q => qs.has(q))) net.submit({ score: s, dist: sim.dist, kills: sim.kills, streak: sim.bestChain, secs: Math.ceil(sim.t) }); newBest = s > best.score && !qs.has('chunk');
   if (newBest) { best = { score: s, dist: sim.dist }; store.set('best', best); }
 }
 
@@ -413,7 +449,7 @@ function draw(real) {
     c.globalAlpha = .55; c.drawImage(burstShape(18, 10, t * .8 % 6.28, '#59e87a', '#d8ffe0'), x - 20, y - 20); c.globalAlpha = 1;
     c.drawImage(S.food[q.kind], x - 12, y - 12); heart(x + 7, y - 15, true, 1, '#3fe06a', '#d8ffe0');
   }
-  drawParty(); for (const f of sim.foes) foe(f);
+  drawGems(); drawParty(); for (const f of sim.foes) foe(f);
   player(px, py); for (const f of late) f(); late = [];
   for (const s of sim.shots) shot(s);
   for (const q of parts) { const s = Math.max(1, Math.round(q.s * (1 - q.t / q.life * .6))); c.fillStyle = q.col; c.fillRect(X(q.x), Y(q.y), s, s); }
@@ -428,7 +464,7 @@ function hud() {
     for (let i = 0; i < P.HP; i++) heart(m + i * 18, m, i < sim.p.hp, 2);
     sim.p.green.forEach((g, i, a) => greenHeart(m + i * 18, m + 18 - (i === a.length - 1 ? Math.round(Math.sin(gained * 3.14) * 4) : 0), g));
     text(c, sim.dist + 'M', cx, m, '#fff', 2, .5); drawBoard();
-    if (hint && !word && state === 'play' && !(hint.t > 1.8 && Math.floor(t * 12) % 2)) { const w = textW(hint.s) + 10; c.fillStyle = 'rgba(21,16,31,.72)'; c.fillRect(cx - (w >> 1), 40, w, 11); text(c, hint.s, cx, 43, '#fff', 1, .5, null); }
+    if (hint && !word && state === 'play' && !(hint.t > 1.8 && Math.floor(t * 12) % 2)) { const w = textW(hint.s) + 10; c.fillStyle = 'rgba(21,16,31,.72)'; const hy = portrait ? 40 : 22; c.fillRect(cx - (w >> 1), hy, w, 11); text(c, hint.s, cx, hy + 3, '#fff', 1, .5, null); }
     drawFlyers();
     for (const f of fingers.values()) { const r = $('stage').getBoundingClientRect(), q = r.width / W; for (const d of f.trail) if (d.t < .18) { c.fillStyle = d.t < .07 ? '#fff' : hue(board.hue, 100, 78); c.fillRect(Math.round((d.x - r.left) / q) - 1, Math.round((d.y - r.top) / q) - 1, 3, 3); } }
   }
@@ -447,7 +483,7 @@ function hud() {
   if (state === 'over' && !ui.panel) {
     shade(Math.min(.6, stateT * 2)); const y = Math.round(H * .17);
     text(c, newBest ? 'NEW BEST!' : 'FALLEN', cx, y, newBest ? '#ffe08a' : '#ff6a7a', 4, .5);
-    [['SCORE', Math.floor(sim.score)], ['DISTANCE', sim.dist + 'M'], ['CUT DOWN', sim.kills], ['BEST STREAK', sim.bestChain], ['BEST SCORE', best.score]].forEach(([a, b], i) => { if (stateT < i * .08) return; text(c, a, cx - 6, y + 34 + i * 11, '#c8b8d0', 1, 1); text(c, b, cx + 6, y + 34 + i * 11, '#fff', 1); });
+    [['SCORE', Math.floor(sim.score)], ['DISTANCE', sim.dist + 'M'], ['CUT DOWN', sim.kills], ['BEST STREAK', sim.bestChain], ['BEST SCORE', best.score], ['WORLD RANK', net.state === 'sending' ? '...' : net.rank && net.state === 'sent' ? '#' + net.rank : '-']].forEach(([a, b], i) => { if (stateT < i * .08) return; text(c, a, cx - 6, y + 34 + i * 11, '#c8b8d0', 1, 1); text(c, b, cx + 6, y + 34 + i * 11, '#fff', 1); });
   }
 }
 
@@ -460,6 +496,6 @@ function frame(now) {
   if (state === 'play' && set.shadows && world.sun.castShadow) { slowT = dt > .024 ? slowT + dt : Math.max(0, slowT - dt * 2); if (slowT > 2) world.sun.castShadow = false; }
   update(dt); draw();
 }
-world.sun.castShadow = set.shadows; layout(); begin(true); go('title'); await world.load(); requestAnimationFrame(frame);
+world.sun.castShadow = set.shadows; layout(); begin(true); go('title'); await world.load(); requestAnimationFrame(frame); net.flush();
 // test hook: lets the automated playtest step the game by hand
 if (qs.has('debug')) window.game = { ui, set, train, get look() { return look; }, get sim() { return sim; }, get state() { return state; }, world, S, hold(v) { manual = v; }, down, up, advance, tick(dt) { update(dt); }, draw, begin, go, get size() { return [W, H, scale]; } };

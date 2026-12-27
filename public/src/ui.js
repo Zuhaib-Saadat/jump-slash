@@ -1,31 +1,36 @@
 // Menus: real buttons and sliders on top of the canvas, lettered in the game's pixel font.
 import { glyphPath, textW } from './sprites.js';
 import { TABS, DYES, TRAILS, choices } from './looks.js';
+import { GEMS } from './sim.js';
+import { NAME_MAX, cleanName } from './net.js';
 
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(Boolean)); return e; };
 function px(s, k = 1) { // pixel lettering that takes its colour from CSS
   const b = document.createElement('i'), w = textW(String(s)); b.className = 'px'; b.style.setProperty('--w', w); b.style.setProperty('--k', k); b.ariaHidden = 'true';
   b.innerHTML = `<svg viewBox="0 0 ${w} 5" shape-rendering="crispEdges"><path fill="currentColor" d="${glyphPath(s)}"/></svg>`; return b;
 }
+// running text: one lettered word after another, so lines can wrap
+const para = (s, cls = '') => { const p = el('p', cls, ...s.split(' ').map(w => px(w))); p.role = 'text'; p.ariaLabel = s.toLowerCase(); return p; };
 const button = (cls, s, f, k = 1) => { const b = el('button', cls, px(s, k)); b.type = 'button'; b.ariaLabel = String(s).toLowerCase(); b.addEventListener('click', f); return b; };
 
 // api: { look, set, start, resume, menu, setLook(k, v), setAll(look), random(), reset(), setSet(k, v), resetTips(), resetBest(), panel(name) }
 export function makeUI(root, api) {
-  let base = null, panel = null, tab = 'FACE';
+  let base = null, panel = null, tab = 'FACE', page = 'MOVES', after = null;
+  const panels = { settings, design, howto, scores, name };
   function draw() {
     root.replaceChildren(); root.className = panel || base || '';
-    if (panel === 'settings') root.append(settings()); else if (panel === 'design') root.append(design()); else if (base) root.append(menus[base]());
+    if (panel) root.append(panels[panel]()); else if (base) root.append(menus[base]());
     api.panel(panel);
   }
   // the phone's back button closes a panel instead of leaving the game
   const open = p => { history.pushState({ panel: p }, ''); panel = p; draw(); }, close = () => history.back();
-  addEventListener('popstate', () => { if (panel) { panel = null; draw(); } });
+  addEventListener('popstate', () => { if (!panel) return; panel = null; draw(); const f = after; after = null; f?.(); });
   if (history.state?.panel) history.replaceState(null, '');
 
   const menus = {
-    title: () => el('div', 'menu', button('big go', 'START', api.start, 2), button('big', 'SETTINGS', () => open('settings'), 2), button('big', 'DESIGN', () => open('design'), 2)),
+    title: () => el('div', 'menu', button('big go', 'START', api.start, 2), el('div', 'more', ...[['HOW TO PLAY', 'howto'], ['HIGH SCORES', 'scores'], ['DESIGN', 'design'], ['SETTINGS', 'settings']].map(([s, p]) => button('mid', s, () => open(p), 1.5)))),
     pause: () => el('div', 'menu', button('big go', 'RESUME', api.resume, 2), button('big', 'SETTINGS', () => open('settings'), 2), button('big', 'MENU', api.menu, 2)),
-    over: () => el('div', 'menu late', button('big go', 'RUN AGAIN', api.start, 2), button('big', 'MENU', api.menu, 2)),
+    over: () => el('div', 'menu late', button('big go', 'RUN AGAIN', api.start, 2), button('big', 'HIGH SCORES', () => open('scores'), 2), button('big', 'MENU', api.menu, 2)),
   };
   const head = (title, ...extra) => el('header', '', button('small', '< BACK', close), px(title, 2), el('div', 'side', ...extra));
   // a row of buttons where one is picked
@@ -54,6 +59,49 @@ export function makeUI(root, api) {
       pick('VIBRATION', 'vibrate', onoff), pick('TIPS', 'tips', onoff), pick('SHADOWS', 'shadows', onoff),
       row('RESET', el('div', 'picks', once('SHOW TIPS AGAIN', 'SURE?', api.resetTips), once('ERASE BEST SCORE', 'SURE? TAP AGAIN', api.resetBest)))));
   }
+  // ---- who is playing
+  function name() {
+    const i = el('input', 'name'), go = button('big go', 'OK', () => {}, 2), msg = el('div', 'msg'), f = el('form', 'signup', para('ENTER YOUR NAME'), i, go, msg, para('YOUR NAME AND BEST SCORE ARE SHOWN TO EVERYONE WHO PLAYS.', 'dim'));
+    i.type = 'text'; i.maxLength = NAME_MAX; i.autocomplete = 'off'; i.autocapitalize = 'characters'; i.spellcheck = false; i.enterKeyHint = 'go'; i.ariaLabel = 'your name'; i.value = api.net.name; go.type = 'submit';
+    i.addEventListener('input', () => { const v = cleanName(i.value); if (v !== i.value) i.value = v; });
+    let done = false;
+    f.addEventListener('submit', async e => {
+      e.preventDefault(); if (done) return close(); const want = cleanName(i.value).trim();
+      if (!/[A-Z0-9]/.test(want)) { msg.replaceChildren(para('USE AT LEAST ONE LETTER OR NUMBER.')); return i.focus(); }
+      go.disabled = i.disabled = true; go.replaceChildren(px('...', 2)); await api.net.setName(want); go.disabled = false; done = true; if (!f.isConnected) return;
+      if (api.net.name === want) return close(); // someone else has that name
+      go.replaceChildren(px('OK', 2)); i.value = api.net.name; msg.replaceChildren(para(`THAT NAME IS TAKEN, SO YOU ARE ${api.net.name}.`));
+    });
+    setTimeout(() => i.focus(), 50); return el('div', 'panel', head('YOUR NAME'), el('div', 'scroll', f));
+  }
+  // ---- the shared top five
+  function scores() {
+    const box = el('div', 'table', para('LOADING...', 'dim')), num = n => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+    const line = (rank, p, me) => { const r = el('div', 'score' + (me ? ' me' : ''), px('#' + rank, 2), el('div', 'who', px(p.name, 2), px(`${p.dist}M  STREAK ${p.streak}`)), px(num(p.score), 2)); r.ariaLabel = `${rank}, ${p.name}, ${p.score}`; return r; };
+    api.net.top().then(({ top, players }) => {
+      const n = api.net, rows = top.map((p, i) => line(i + 1, p, p.name === n.name)); for (let i = top.length; i < 5; i++) rows.push(el('div', 'score empty', px('#' + (i + 1), 2), el('div', 'who', px('- - -', 2))));
+      box.replaceChildren(...rows, para(`${players} ${players === 1 ? 'PLAYER' : 'PLAYERS'} SO FAR.` + (n.rank > 5 ? ` YOU ARE #${n.rank} WITH ${num(n.best)}.` : ''), 'dim'));
+    }).catch(() => box.replaceChildren(para('THE SCORE SERVER CANNOT BE REACHED RIGHT NOW. YOUR BEST SCORE IS KEPT ON THIS DEVICE AND SENT NEXT TIME.')));
+    const who = api.net.name && el('div', 'row', px('PLAYING AS ' + api.net.name), el('div', 'picks', button('chip', 'CHANGE NAME', () => { after = () => open('name'); close(); })));
+    return el('div', 'panel', head('HIGH SCORES'), el('div', 'scroll', box, who));
+  }
+  // ---- how to play
+  function howto() {
+    const T = api.touch, UP = T ? 'SWIPE UP' : 'SPACE', TAP = T ? 'TAP' : 'X OR CLICK', DOWN = T ? 'SWIPE DOWN' : 'DOWN KEY';
+    const card = (pic, title, ...lines) => { let a = null; if (pic) { a = api.art(...[pic].flat()); a.style.setProperty('--cw', a.width); a.style.setProperty('--ch', a.height); a = el('div', 'art', a); } return el('div', 'card', a, el('div', 'about', para(title, 'gold'), ...lines.map(l => para(l)))); };
+    const gem = (k, when) => card(k, `${k.toUpperCase()}: ${GEMS[k].pts} X MULTIPLIER`, when);
+    const pages = {
+      MOVES: () => [card(['up', 0], `${UP} = JUMP`, 'DO IT AGAIN IN THE AIR TO DOUBLE JUMP.'), card(['slashA', 1], `${TAP} = SLASH`, 'CUTS ENEMIES. ALSO HITS BULLETS AND THROWN KNIVES BACK.'), card(['dive', 0], `${DOWN} IN THE AIR = DIVE`, 'CRUSHES ENEMIES FROM ABOVE.'), card(['roll', 0], `${DOWN} ON THE GROUND = ROLL`, 'GO UNDER BEAMS. HOLD TO KEEP ROLLING.'), card(['spin', 1], 'KICK OFF ROOFS', 'DOUBLE JUMP INTO A ROOF TO SHOOT FORWARD OVER WIDE PITS.'), card('melon', 'EAT FOOD', 'GIVES A GREEN HEART FOR 15 SECONDS. IT IS LOST BEFORE A RED ONE.')],
+      ENEMIES: () => [card(['ronin', 1], 'RONIN', `${TAP} WHEN CLOSE.`), card(['gunner', 2], 'GUNNER', 'JUMP THE BULLET, OR SLASH IT BACK.'), card(['shield', 0], 'SHIELD', 'SWORDS BOUNCE OFF. JUMP, THEN DIVE ON TOP.'), card(['kite', 0], 'KITE', 'JUMP UP AND SLASH.'), card(['cannon', 0], 'CANNON', 'JUMP THE BALL, THEN SLASH.'),
+        card(['ninja', 1], 'NINJA: YELLOW BUBBLE', `RUSHING AT YOU. ${TAP}.`), card(['ninjaLeap', 0], 'NINJA: GREEN BUBBLE', `LEAPING AT YOU. ${DOWN} TO ROLL UNDER.`), card(['ninjaLow', 0], 'NINJA: BLUE BUBBLE', `DIVING LOW. ${UP} TO JUMP OVER.`)],
+      SCORING: () => [card(null, 'POINTS', 'RONIN AND GUNNER 100. KITE 150. CANNON AND SHIELD 200. NINJA 300, OR 500 WHEN YOU DODGE HIM. RUNNING ALONE SCORES NOTHING.'), card(null, 'STREAK', 'BEAT ENEMIES WITHOUT MISSING ONE OR GETTING HIT. EVERY 3 IN A ROW RAISE YOUR MULTIPLIER, UP TO X10.'), card(null, 'HEAT', 'THE LONGER THE STREAK, THE FASTER AND HARDER THE RUN: CALM, WARM, HOT, FIERCE, INFERNO, DEMON. THE FLAMES NEAR YOUR SCORE SHOW IT.'), card(null, 'LOSING IT', 'A MISS OR A HIT ENDS THE STREAK. THE MULTIPLIER GOES BACK TO X1 AND THE RUN CALMS DOWN.'), card(null, 'PENALTIES', 'SPIKES, BEAMS, ROCKETS AND SHELLS COST 150 POINTS. FALLING IN A PIT COSTS 200.')],
+      GEMS: () => [card(null, 'AIM FOR THE GEMS', 'PASS A CHECKPOINT AND A COLORED GEM APPEARS AHEAD, ON A SHORT STRETCH WITHOUT ENEMIES. IT IS IN A TRICKY SPOT: YOU MAY NEED A DOUBLE JUMP, A PLATFORM OR A ROLL.'), card(null, 'WATCH THE BOTTOM', 'NEXT TO YOUR SCORE YOU SEE WHICH GEM TO CATCH AND WHAT IT PAYS. EACH IS WORTH ITS POINTS TIMES YOUR MULTIPLIER. MISSING ONE COSTS NOTHING.'),
+        gem('jade', 'STREAK OF 3: WARM.'), gem('sapphire', 'STREAK OF 9: HOT.'), gem('amethyst', 'STREAK OF 15: FIERCE.'), gem('ruby', 'STREAK OF 21: INFERNO.'), gem('diamond', 'STREAK OF 27: DEMON.'), gem('star', 'EVERY 10 ENEMIES IN A ROW.')],
+    };
+    const list = el('div', 'scroll'), tabs = el('nav', ''), show = () => { list.replaceChildren(...pages[page]()); list.scrollTop = 0; [...tabs.children].forEach(b => b.ariaPressed = String(b.ariaLabel === page.toLowerCase())); };
+    Object.keys(pages).forEach(n => tabs.append(button('tab', n, () => { page = n; show(); }))); show();
+    return el('div', 'panel', head('HOW TO PLAY'), el('div', 'box', tabs, list));
+  }
   function design() {
     const L = api.look(), again = f => () => { f(); const y = list.scrollTop; fill(); list.scrollTop = y; };
     const list = el('div', 'scroll');
@@ -70,5 +118,5 @@ export function makeUI(root, api) {
     fill();
     return el('div', 'panel', head('DESIGN', button('small', 'RANDOM', again(api.random)), button('small', 'RESET', again(api.reset))), el('div', 'view'), el('div', 'box', tabs, list));
   }
-  return { show(b) { base = b; panel = null; draw(); }, close, redraw: draw, get panel() { return panel; } };
+  return { askName(f) { open('name'); after = () => api.net.name && f(); }, show(b) { base = b; panel = null; draw(); }, close, redraw: draw, get panel() { return panel; } };
 }
