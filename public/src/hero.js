@@ -95,17 +95,20 @@ export function hero(o, L) {
   return g;
 }
 
-// ---- sword trails, 80x80, four frames
+// ---- sword trails, 80x80, four frames. [start angle, end angle, how flat the swing looks]
+// The second swing of a pair goes the other way: front cuts are mirrored, the others run backwards.
+const SWEEP = { front: [-1.9, 1.25, 1.12], up: [.4, -2.75, 1.12], down: [2.75, -.1, 1.12], floor: [2.7, -.35, 2.7], duck: [-1.9, 1.1, 1.8] };
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5; return s - Math.floor(s); };
-function trail(L, i, flip) {
+function trail(L, i, flip, dir) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 80; const x = cv.getContext('2d'), ramp = TRAILS[L.slashC];
-  const a0 = -1.9, a1 = 1.25, head = a0 + (a1 - a0) * Math.min(1, (i + 1) / 3), tail = a0 + (a1 - a0) * Math.max(0, (i - 1) / 3);
+  let [a0, a1, flat] = SWEEP[dir]; if (flip) [a0, a1] = dir === 'front' || dir === 'duck' ? [-a0, -a1] : [a1, a0];
+  const head = Math.min(1, (i + 1) / 3), tail = Math.max(0, (i - 1) / 3), lift = flat > 2 ? 2.1 : 1; // a flat swing is drawn thinner
   const col = (n, a) => ramp ? ramp[n] : n ? `hsl(${Math.round((a - a0) * 110 / 12) * 12} 100% ${n === 1 ? 74 : 58}%)` : '#ffffff';
   const dot = (px, py, n, a) => { x.fillStyle = typeof n === 'string' ? n : col(n, a); x.fillRect(px, py, 1, 1); };
   for (let py = 0; py < 80; py++) for (let px = 0; px < 80; px++) {
-    const dx = px - 34, dy = (py - 40) * (flip ? -1 : 1), r = Math.hypot(dx, dy * 1.12), a = Math.atan2(dy, dx);
-    if (a < tail || a > head || (i === 3 && (px + py) % 2)) continue;
-    const t = (a - tail) / (head - tail), taper = t * Math.sqrt(1 - t * .55);
+    const dx = px - 34, dy = py - 40, r = Math.hypot(dx, dy * flat), a = Math.atan2(dy * (flat > 2 ? flat : 1), dx), at = (a - a0) / (a1 - a0);
+    if (at < tail || at > head || (i === 3 && (px + py) % 2)) continue;
+    const t = (at - tail) / (head - tail), taper = t * Math.sqrt(1 - t * .55) * lift;
     const band = (R, w) => { if (r <= R && r >= R - w) dot(px, py, r > R - 1.5 ? 0 : r > R - 1 - w * .55 ? 1 : 2, a); };
     if (L.slash === 'crescent') band(37, 13 * taper);
     if (L.slash === 'twin') { band(38, 7 * taper); band(26, 6 * taper); }
@@ -115,8 +118,8 @@ function trail(L, i, flip) {
     if (L.slash === 'petals' && r < 37.5 && r > 36.2) dot(px, py, 1, a);
   }
   if (L.slash === 'petals') for (let k = 0; k < 22; k++) {
-    const a = a0 + (a1 - a0) * k / 21; if (a < tail || a > head) continue;
-    const r = 24 + hash(k + 3) * 13, px = Math.round(34 + Math.cos(a) * r), py = Math.round(40 + Math.sin(a) * r / 1.12 * (flip ? -1 : 1)), s = i === 3 ? 1 : 0;
+    const at = k / 21, a = a0 + (a1 - a0) * at; if (at < tail || at > head) continue;
+    const r = 24 + hash(k + 3) * 13, px = Math.round(34 + Math.cos(a) * r), py = Math.round(40 + Math.sin(a) * r / flat), s = i === 3 ? 1 : 0;
     x.fillStyle = col(2, a); x.fillRect(px - 2, py - 1, 5 - s, 3 - s); x.fillRect(px - 1, py - 2, 3 - s, 5 - s); x.fillStyle = col(1, a); x.fillRect(px - 1, py - 1, 3 - s, 2); x.fillStyle = col(0, a); x.fillRect(px, py - 1, 1, 1);
   }
   return cv;
@@ -139,7 +142,21 @@ export function buildHero(L, S = {}) {
     make(n, set.map((s, i) => sam({ hand: [s[0], s[1]], sword: s[2], lean: 5 + (i > 0 ? 2 : 0), legs: LEG((i * 2 + 1) / 8, 9, 5), swordBack: i === 0 })));
     make(n + 'Air', set.map((s, i) => sam({ hand: [s[0], s[1]], sword: s[2], lean: 4, legs: [[6, 5], [-6, 3]], swordBack: i === 0 })));
   }
+  // high and low cuts, and every cut again from a crouch, which stays as low as a roll
+  const high = [[7, 1, .3], [6, -5, -.75], [1, -8, -1.5], [-5, -5, -2.4]], low = [[-7, 7, 2.6], [-1, 10, 1.9], [6, 9, .8], [9, 5, .05]];
+  const crouch = { lean: 8, fold: 4, crouch: 5 };
+  for (const [n, set] of [['cutUp', high], ['cutDown', low]]) {
+    const back = i => n === 'cutUp' ? i === 3 : i === 0;
+    make(n, set.map((s, i) => sam({ hand: [s[0], s[1]], sword: s[2], ...(n === 'cutUp' ? { lean: 2 } : { lean: 7, crouch: 2 }), legs: n === 'cutUp' ? LEG((i * 2 + 1) / 8, 9, 5) : [[10, 0], [-9, i % 2]], swordBack: back(i) })));
+    make(n + 'Air', set.map((s, i) => sam({ hand: [s[0], s[1]], sword: s[2], lean: n === 'cutUp' ? 2 : 6, legs: [[6, 6], [-6, 4]], swordBack: back(i) })));
+  }
+  for (const [n, set] of [['slashALow', down], ['slashBLow', up], ['cutUpLow', high], ['cutDownLow', low]]) make(n, set.map((s, i) => sam({ ...crouch, hand: [s[0], Math.min(s[1], 3)], sword: s[2], legs: [[11, i % 2], [-7, 0]], swordBack: i === (n === 'cutUpLow' ? 3 : 0) })));
+  make('glide', [0, 1].map(i => sam({ hand: [-6, 1 + i], sword: 3.1, lean: 8, fold: 2, crouch: -3, legs: [[-6, 6 + i], [-11, 8 - i]] })));
   make('hurt', [sam({ hand: [-7, -3], sword: 4.2, lean: -4, legs: [[7, 4], [-1, 2]] })]);
   S.neck = neck; return buildTrail(L, S);
 }
-export function buildTrail(L, S) { S.arcA = [0, 1, 2, 3].map(i => trail(L, i, false)); S.arcB = [0, 1, 2, 3].map(i => trail(L, i, true)); return S; }
+// trails are drawn the first time they are needed, except the front ones
+export function buildTrail(L, S) {
+  const kept = {}; S.arc = (dir, flip, i) => kept[dir + flip + i] ||= trail(L, i, flip, dir);
+  for (const flip of [0, 1]) for (let i = 0; i < 4; i++) S.arc('front', flip, i); return S;
+}

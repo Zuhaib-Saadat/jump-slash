@@ -1,7 +1,8 @@
 // Menus: real buttons and sliders on top of the canvas, lettered in the game's pixel font.
-import { glyphPath, textW } from './sprites.js';
+import { glyphPath, textW, POWER } from './sprites.js';
 import { TABS, DYES, TRAILS, choices } from './looks.js';
-import { GEMS } from './sim.js';
+import { GEMS, POWERS } from './sim.js';
+import { MAPS } from './maps.js';
 import { NAME_MAX, cleanName } from './net.js';
 
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(Boolean)); return e; };
@@ -16,7 +17,7 @@ const button = (cls, s, f, k = 1) => { const b = el('button', cls, px(s, k)); b.
 // api: { look, set, start, resume, menu, setLook(k, v), setAll(look), random(), reset(), setSet(k, v), resetTips(), resetBest(), panel(name) }
 export function makeUI(root, api) {
   let base = null, panel = null, tab = 'FACE', page = 'MOVES', after = null;
-  const panels = { settings, design, howto, scores, name };
+  const panels = { settings, design, howto, scores, name, maps };
   function draw() {
     root.replaceChildren(); root.className = panel || base || '';
     if (panel) root.append(panels[panel]()); else if (base) root.append(menus[base]());
@@ -28,7 +29,7 @@ export function makeUI(root, api) {
   if (history.state?.panel) history.replaceState(null, '');
 
   const menus = {
-    title: () => el('div', 'menu', button('big go', 'START', api.start, 2), el('div', 'more', ...[['HOW TO PLAY', 'howto'], ['HIGH SCORES', 'scores'], ['DESIGN', 'design'], ['SETTINGS', 'settings']].map(([s, p]) => button('mid', s, () => open(p), 1.5)))),
+    title: () => el('div', 'menu', button('big go', 'START', api.start, 2), el('div', 'more', ...[['MAP: ' + MAPS[api.map()].name, 'maps'], ['HOW TO PLAY', 'howto'], ['HIGH SCORES', 'scores'], ['DESIGN', 'design'], ['SETTINGS', 'settings']].map(([s, p]) => button('mid ' + p, s, () => open(p), 1.5)))),
     pause: () => el('div', 'menu', button('big go', 'RESUME', api.resume, 2), button('big', 'SETTINGS', () => open('settings'), 2), button('big', 'MENU', api.menu, 2)),
     over: () => el('div', 'menu late', button('big go', 'RUN AGAIN', api.start, 2), button('big', 'HIGH SCORES', () => open('scores'), 2), button('big', 'MENU', api.menu, 2)),
   };
@@ -58,6 +59,13 @@ export function makeUI(root, api) {
       pick('SCREEN SHAKE', 'shake', { OFF: 0, SOFT: .5, FULL: 1 }), pick('HIT FLASH', 'flash', onoff),
       pick('VIBRATION', 'vibrate', onoff), pick('TIPS', 'tips', onoff), pick('SHADOWS', 'shadows', onoff),
       row('RESET', el('div', 'picks', once('SHOW TIPS AGAIN', 'SURE?', api.resetTips), once('ERASE BEST SCORE', 'SURE? TAP AGAIN', api.resetBest)))));
+  }
+  // ---- where to run: the world behind the list changes at once
+  function maps() {
+    const list = el('div', 'scroll maps'); list.role = 'radiogroup'; list.ariaLabel = 'map';
+    const mark = () => [...list.children].forEach((b, i) => b.ariaChecked = String(Object.keys(MAPS)[i] === api.map()));
+    for (const [id, m] of Object.entries(MAPS)) { const b = button('chip map', m.name, () => { api.setMap(id); mark(); }, 1.5); b.append(px(m.note)); b.role = 'radio'; b.style.setProperty('--c', m.col); list.append(b); } mark();
+    return el('div', 'panel', head('MAPS'), el('div', 'see'), el('div', 'box', list));
   }
   // ---- who is playing
   function name() {
@@ -91,10 +99,13 @@ export function makeUI(root, api) {
     const card = (pic, title, ...lines) => { let a = null; if (pic) { a = api.art(...[pic].flat()); a.style.setProperty('--cw', a.width); a.style.setProperty('--ch', a.height); a = el('div', 'art', a); } return el('div', 'card', a, el('div', 'about', para(title, 'gold'), ...lines.map(l => para(l)))); };
     const gem = (k, when) => card(k, `${k.toUpperCase()}: ${GEMS[k].pts} X MULTIPLIER`, when);
     const pages = {
-      MOVES: () => [card(['up', 0], `${UP} = JUMP`, 'DO IT AGAIN IN THE AIR TO DOUBLE JUMP.'), card(['slashA', 1], `${TAP} = SLASH`, 'CUTS ENEMIES. ALSO HITS BULLETS AND THROWN KNIVES BACK.'), card(['dive', 0], `${DOWN} IN THE AIR = DIVE`, 'CRUSHES ENEMIES FROM ABOVE.'), card(['roll', 0], `${DOWN} ON THE GROUND = ROLL`, 'GO UNDER BEAMS. HOLD TO KEEP ROLLING.'), card(['spin', 1], 'KICK OFF ROOFS', 'DOUBLE JUMP INTO A ROOF TO SHOOT FORWARD OVER WIDE PITS.'), card('melon', 'EAT FOOD', 'GIVES A GREEN HEART FOR 15 SECONDS. IT IS LOST BEFORE A RED ONE.')],
-      ENEMIES: () => [card(['ronin', 1], 'RONIN', `${TAP} WHEN CLOSE.`), card(['gunner', 2], 'GUNNER', 'JUMP THE BULLET, OR SLASH IT BACK.'), card(['shield', 0], 'SHIELD', 'SWORDS BOUNCE OFF. JUMP, THEN DIVE ON TOP.'), card(['kite', 0], 'KITE', 'JUMP UP AND SLASH.'), card(['cannon', 0], 'CANNON', 'JUMP THE BALL, THEN SLASH.'),
+      MOVES: () => [card(['up', 0], `${UP} = JUMP`, 'DO IT AGAIN IN THE AIR TO DOUBLE JUMP.'), card(['slashA', 1], `${TAP} = SLASH`, 'CUTS ENEMIES. ALSO HITS BULLETS AND THROWN KNIVES BACK.'),
+        card(['cutUp', 1], T ? 'TAP HIGH = CUT ABOVE' : 'CLICK HIGH OR I = CUT ABOVE', 'REACHES KITES WITHOUT A JUMP.'), card(['cutDown', 2], T ? 'TAP LOW = LOW SWEEP' : 'CLICK LOW OR K = LOW SWEEP', 'IN THE AIR IT CUTS THE ENEMY BELOW YOU, EVEN A SHIELD.'), card(['dive', 0], `${DOWN} IN THE AIR = DIVE`, 'CRUSHES ENEMIES FROM ABOVE.'), card(['roll', 0], `${DOWN} ON THE GROUND = ROLL`, 'GO UNDER BEAMS. HOLD TO KEEP ROLLING. YOU CAN SLASH AND STAY DOWN.'), card(['spin', 1], 'KICK OFF ROOFS', 'DOUBLE JUMP INTO A ROOF TO SHOOT FORWARD OVER WIDE PITS.'), card('melon', 'EAT FOOD', 'GIVES A GREEN HEART FOR 15 SECONDS. IT IS LOST BEFORE A RED ONE.')],
+      ENEMIES: () => [card(['ronin', 1], 'RONIN', `${TAP} WHEN CLOSE.`), card(['gunner', 2], 'GUNNER', 'JUMP THE BULLET, OR SLASH IT BACK.'), card(['shield', 0], 'SHIELD', 'SWORDS BOUNCE OFF. JUMP, THEN DIVE ON TOP OR CUT DOWN.'), card(['kite', 0], 'KITE', T ? 'TAP HIGH, OR JUMP AND SLASH.' : 'CUT ABOVE, OR JUMP AND SLASH.'), card(['cannon', 0], 'CANNON', 'JUMP THE BALL, THEN SLASH.'),
         card(['ninja', 1], 'NINJA: YELLOW BUBBLE', `RUSHING AT YOU. ${TAP}.`), card(['ninjaLeap', 0], 'NINJA: GREEN BUBBLE', `LEAPING AT YOU. ${DOWN} TO ROLL UNDER.`), card(['ninjaLow', 0], 'NINJA: BLUE BUBBLE', `DIVING LOW. ${UP} TO JUMP OVER.`)],
       SCORING: () => [card(null, 'POINTS', 'RONIN AND GUNNER 100. KITE 150. CANNON AND SHIELD 200. NINJA 300, OR 500 WHEN YOU DODGE HIM. RUNNING ALONE SCORES NOTHING.'), card(null, 'STREAK', 'BEAT ENEMIES WITHOUT MISSING ONE OR GETTING HIT. EVERY 3 IN A ROW RAISE YOUR MULTIPLIER, UP TO X10.'), card(null, 'HEAT', 'THE LONGER THE STREAK, THE FASTER AND HARDER THE RUN: CALM, WARM, HOT, FIERCE, INFERNO, DEMON. THE FLAMES NEAR YOUR SCORE SHOW IT.'), card(null, 'LOSING IT', 'A MISS OR A HIT ENDS THE STREAK. THE MULTIPLIER GOES BACK TO X1 AND THE RUN CALMS DOWN.'), card(null, 'PENALTIES', 'SPIKES, BEAMS, ROCKETS AND SHELLS COST 150 POINTS. FALLING IN A PIT COSTS 200.')],
+      POWERS: () => [card(null, 'POWER FOOD', 'BEATING ENEMIES FILLS THE POWER BAR OVER YOUR SCORE. A HIGHER MULTIPLIER FILLS IT UP TO TWICE AS FAST. WHEN IT IS FULL, A POWER FOOD APPEARS AHEAD. MISS IT AND THE BAR DROPS TO HALF.'), card(null, 'YOUR STREAK IS SAFE', 'WHILE A POWER LASTS, ENEMIES YOU LET PASS DO NOT END YOUR STREAK. GETTING HIT STILL DOES.'),
+        ...[['wings', `FLY. ${T ? 'SWIPE UP OR DOWN AND HOLD' : 'HOLD THE UP OR DOWN KEY'} TO STEER. PITS AND SPIKES CANNOT TOUCH YOU.`], ['cloud', 'JUMP IN THE AIR AS OFTEN AS YOU LIKE.'], ['waves', 'EVERY SLASH SENDS A WAVE THE WAY YOU CUT. IT GOES THROUGH SHIELDS, ROCKETS AND CANNONBALLS.'], ['smoke', 'NOBODY SEES YOU AND NOTHING HITS YOU, BUT YOU CAN STRIKE, EVEN SHIELDS. ONLY PITS ARE STILL DANGEROUS.']].map(([k, s]) => card(k, `${POWER[k].name}: ${POWERS[k].secs} SECONDS`, s))],
       GEMS: () => [card(null, 'AIM FOR THE GEMS', 'PASS A CHECKPOINT AND A COLORED GEM APPEARS AHEAD, ON A SHORT STRETCH WITHOUT ENEMIES. IT IS IN A TRICKY SPOT: YOU MAY NEED A DOUBLE JUMP, A PLATFORM OR A ROLL.'), card(null, 'WATCH THE BOTTOM', 'NEXT TO YOUR SCORE YOU SEE WHICH GEM TO CATCH AND WHAT IT PAYS. EACH IS WORTH ITS POINTS TIMES YOUR MULTIPLIER. MISSING ONE COSTS NOTHING.'),
         gem('jade', 'STREAK OF 3: WARM.'), gem('sapphire', 'STREAK OF 9: HOT.'), gem('amethyst', 'STREAK OF 15: FIERCE.'), gem('ruby', 'STREAK OF 21: INFERNO.'), gem('diamond', 'STREAK OF 27: DEMON.'), gem('star', 'EVERY 10 ENEMIES IN A ROW.')],
     };

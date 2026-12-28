@@ -9,6 +9,7 @@ Plain JavaScript and three.js, with no build step.
 |---|---|---|
 | Jump, again in the air, kick off roofs | swipe up | Space / Up |
 | Slash (also returns bullets and kunai) | tap | X / Right / click |
+| Cut above, or sweep low | tap high, tap low | I, K (or click high, low) |
 | Dive in the air, roll on the ground | swipe down | Down / S |
 | Pause / mute | top right | P / M |
 
@@ -16,6 +17,12 @@ Ninjas show a bubble with the move that beats them: tap a RUSH, swipe down under
 Every 3 enemies beaten in a row raise the score multiplier, up to x10. Letting one past or getting hit resets it.
 The streak also sets the heat (calm to demon): the run gets up to 37% faster, with harder pieces, and calms down when the streak breaks.
 Each new heat level and every 10th enemy in a row put a gem on the next stretch, worth its points times the multiplier.
+
+Beating enemies fills the power bar, up to twice as fast on a high multiplier. A full bar puts a power food on the track:
+dragon fruit (wings), cloud candy (endless air jumps), fire ramen (every slash shoots a wave) or a smoke dumpling (nothing sees or hits him).
+Enemies let past during a power do not end the streak; getting hit does. Numbers are in `POWERS` and `METER` in `src/sim.js`.
+
+Five maps, picked in the main menu, each with its own light, scenery, weather, tune and favourite level pieces: see `src/maps.js`.
 
 Score comes only from kills, returned shots, coins and hearts, not from distance. Hitting spikes, beams, rockets or falling shells
 costs 150 points and a pit costs 200, and the score can go below zero. Enemies and their shots cost a heart but no points.
@@ -31,7 +38,7 @@ To remove an entry, stop the server, edit the file and start it again.
 
 - `npm start` serves `public/` on 127.0.0.1:8090 (`PORT` changes it).
 - `npm test` checks the outfits, the scoring and food rules and the ninja cues, then runs a bot that proves every level piece can be finished unhurt, at the slowest and fastest speed.
-- Practise one piece: add `?chunk=ceilingPit` to the address (names are in `public/src/chunks.js`); `&speed=235` sets the speed.
+- Practise one piece: add `?chunk=ceilingPit` to the address (names are in `public/src/chunks.js`); `&speed=235` sets the speed, `?power=wings` starts with a power, `?map=neon` picks a map. Practice runs send no score, except when only the map is set.
 
 `src/sim.js` holds the rules, `chunks.js` the level pieces, `sprites.js` the characters, `world3d.js` the 3D world,
 `audio.js` the sound, and `main.js` controls, effects and menus.

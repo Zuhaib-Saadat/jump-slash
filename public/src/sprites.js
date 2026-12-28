@@ -125,6 +125,20 @@ const FOOD = {
   sushi(g) { g.ell(11.5, 15, 8.5, 3.6, '#fffaf0'); g.ell(11.5, 10.5, 9.5, 3.6, '#ff8a4a'); for (const x of [6, 10, 14, 18]) g.line(x, 8, x - 2, 13, '#ffd0a8'); g.rect(10, 7, 4, 11, '#24402e'); },
 };
 
+// ---- power foods, 24x24: wings, endless air jumps, cutting waves, smoke
+export const POWER = {
+  wings: { name: 'DRAGON FRUIT', word: 'WINGS!', tip: 'SWIPE UP OR DOWN TO FLY', key: 'UP AND DOWN KEYS FLY', col: '#ff5ab8', col2: '#ffe08a' },
+  cloud: { name: 'CLOUD CANDY', word: 'CLOUD STEPS!', tip: 'JUMP IN THE AIR AGAIN AND AGAIN', col: '#6ad4ff', col2: '#ffffff' },
+  waves: { name: 'FIRE RAMEN', word: 'BLADE WAVES!', tip: 'EVERY SLASH SHOOTS A WAVE', col: '#ff8a2a', col2: '#fff0a0' },
+  smoke: { name: 'SMOKE DUMPLING', word: 'SMOKE!', tip: 'UNSEEN AND UNTOUCHABLE - STRIKE!', col: '#a878ff', col2: '#e8dcff' },
+};
+const TREAT = {
+  wings(g) { for (const [a, b, c, d] of [[5, 9, 1, 5], [4, 14, 0, 14], [18, 9, 22, 5], [19, 14, 23, 14], [8, 5, 6, 0], [15, 5, 17, 0]]) g.line(a, b, c, d, '#8fe04a', 2); g.ell(11.5, 13, 8.5, 9, '#ff3f9a'); g.ell(12, 14, 6, 6.6, '#fff4fa'); for (const [x, y] of [[9, 11], [13, 10], [15, 14], [11, 14], [8, 16], [13, 18]]) g.rect(x, y, 1, 1, '#2a1420'); },
+  cloud(g) { g.line(11, 14, 11, 23, '#e8c890', 2); for (const [x, y, r, c] of [[7, 11, 5, '#8adcff'], [16, 11, 5, '#ffb0dc'], [11.5, 7, 6, '#ffffff'], [11.5, 13, 5, '#d4f2ff']]) g.ell(x, y, r, r, c); g.rect(8, 4, 4, 1, '#ffffff'); },
+  waves(g) { g.line(15, 1, 10, 11, '#e8c890', 1); g.line(19, 2, 13, 11, '#e8c890', 1); g.ell(11.5, 11, 10, 3.6, '#ffb020'); g.ell(11.5, 11, 8, 2.4, '#ff6a1a'); for (const x of [5, 9, 13]) g.line(x, 11, x + 4, 11, '#fff0a0'); g.poly([[1, 12], [22, 12], [17, 21], [6, 21]], '#e02a2a'); g.line(3, 14, 20, 14, '#ffd24a'); g.rect(8, 21, 8, 2, '#a01a20'); g.ell(6, 9, 2, 1.6, '#fffaf0'); },
+  smoke(g) { g.ell(11.5, 15, 9.5, 7, '#8a5ae0'); g.ell(11.5, 14, 8, 5.6, '#b48aff'); for (const x of [6, 9, 12, 15, 17]) g.line(11.5, 7, x, 13, '#6a3ac0'); g.ell(11.5, 7, 2, 2, '#8a5ae0'); g.rect(8, 15, 2, 2, '#1b1030'); g.rect(14, 15, 2, 2, '#1b1030'); g.line(9, 3, 11, 0, '#e8dcff', 2); g.line(15, 4, 17, 1, '#e8dcff', 2); },
+};
+
 // ---- bonus gems, 20x20: every kind has its own shape as well as its own colour
 export const GEM_COL = { jade: '#38d880', sapphire: '#3f8cff', amethyst: '#a85cff', ruby: '#ff3050', diamond: '#a8f0ff', star: '#ffc830' };
 const ring = (n, r, turn = 0, r2 = r) => [...Array(n)].map((_, i) => { const a = turn + i / n * 6.28318, d = i % 2 ? r2 : r; return [9.5 + Math.cos(a) * d, 9.5 + Math.sin(a) * d]; });
@@ -151,6 +165,7 @@ export function buildSprites() {
   foeN('ninjaLeap', [0, 1].map(i => ninja({ lean: 5, legs: [[6, 8 + i], [-7, 5]], blades: [[7, 0, .75], [6, 4, .95]] })));
   foeN('ninjaLow', [ninjaLow(0), ninjaLow(1)]);
   S.food = {}; for (const k in FOOD) { const g = new Grid(24, 24); FOOD[k](g); S.food[k] = g.finish('#ffffff').canvas(); }
+  S.treat = {}; for (const k in TREAT) { const g = new Grid(24, 24); TREAT[k](g); S.treat[k] = g.finish('#ffffff').canvas(); }
   S.gem = {}; for (const k in GEM) { const g = new Grid(20, 20); GEM[k](g, GEM_COL[k]); g.set(6, 6, '#ffffff'); S.gem[k] = g.finish('#ffffff').canvas(); }
   return S;
 }

@@ -2,6 +2,7 @@
 let ac, master, music, fx, vol = { music: .8, sfx: .8 }, noiseBuf, muted = false, timer = 0, next = 0, beat = 0;
 export const audio = {
   heat: 0, // the music speeds up with the streak
+  tune: { shift: 0, lead: 'triangle', body: 'triangle' }, // every map plays the melody its own way
   start() {
     if (!ac) {
       ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -30,7 +31,10 @@ function noise(t, len, vol, f0, f1, q = 1, type = 'bandpass', out = fx) {
 const SFX = {
   jump: t => tone(t, 260, 520, .12, .13), jump2: t => { tone(t, 380, 860, .14, .13); noise(t, .12, .1, 900, 3000); },
   land: t => noise(t, .07, .16, 500, 150), roll: t => noise(t, .25, .2, 400, 1400),
-  slash: t => noise(t, .16, .42, 5200, 900, 1.4), dive: t => { noise(t, .25, .25, 2600, 300); tone(t, 700, 180, .2, .08, 'sawtooth'); },
+  slash: (t, v) => v === 'up' ? noise(t, .16, .42, 1500, 6800, 1.4) : v === 'down' ? noise(t, .18, .46, 3200, 450, 1.4) : noise(t, .16, .42, 5200, 900, 1.4),
+  power: t => { [392, 523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(t + i * .045, f, f * 1.02, .28, .12, i % 2 ? 'square' : 'triangle')); tone(t, 90, 420, .5, .25, 'sawtooth'); noise(t, .5, .16, 700, 7000, .8); },
+  powerReady: t => [659, 880, 1175].forEach((f, i) => tone(t + .25 + i * .1, f, f, .22, .1, 'triangle')), powerEnd: t => tone(t, 880, 220, .35, .12, 'triangle'), powerMissed: t => tone(t, 420, 210, .22, .07, 'triangle'),
+  wave: t => { tone(t, 900, 260, .28, .12, 'sawtooth'); noise(t, .28, .3, 3800, 1200, 2); }, cut: t => { tone(t, 1300, 500, .12, .16); noise(t, .12, .3, 4000, 900); }, flap: t => noise(t, .16, .3, 500, 1300, .8), dive: t => { noise(t, .25, .25, 2600, 300); tone(t, 700, 180, .2, .08, 'sawtooth'); },
   slam: t => { tone(t, 150, 40, .25, .5, 'sine'); noise(t, .18, .3, 700, 120); },
   bounce: t => { tone(t, 180, 720, .16, .2, 'triangle'); noise(t, .08, .25, 1800, 500); }, pogo: t => tone(t, 300, 950, .16, .2, 'triangle'),
   // the kill chime climbs a scale as the streak grows
@@ -57,9 +61,9 @@ function sched() {
     if ([0, 6, 8, 14].includes(bar)) tone(t, bar ? 105 : 125, 42, .28, bar ? .3 : .5, 'sine', music);
     if ([3, 11].includes(bar) || (pass % 2 && bar === 15)) noise(t, .06, .16, 1500, 500, 2, 'bandpass', music);
     if (bar % 2 === 0) noise(t, .025, .05, 7000, 6000, 1, 'highpass', music);
-    const n = MEL[(b + (pass % 3 === 2 ? 16 : 0)) % 64];
-    if (n >= 0 && pass > 0) { tone(t, SC[n] * 1.006, SC[n], .5, .16, 'triangle', music); tone(t, SC[n] * 2, SC[n] * 2, .18, .035, 'square', music); }
-    if (bar % 4 === 0) tone(t, SC[[0, 0, 2, 1][Math.floor(b / 16)]] / 2, SC[[0, 0, 2, 1][Math.floor(b / 16)]] / 2, .24, .17, 'sawtooth', music);
+    const n = MEL[(b + (pass % 3 === 2 ? 16 : 0)) % 64], T = audio.tune, key = 2 ** ((T.shift || 0) / 12), soft = T.lead === 'sawtooth' || T.lead === 'square' ? .45 : 1;
+    if (n >= 0 && pass > 0) { tone(t, SC[n] * key * 1.006, SC[n] * key, .5, .16 * soft, T.lead || 'triangle', music); tone(t, SC[n] * key * 2, SC[n] * key * 2, .18, .035 * soft, T.body === 'triangle' ? 'square' : T.body || 'square', music); }
+    if (bar % 4 === 0) { const f = SC[[0, 0, 2, 1][Math.floor(b / 16)]] / 2 * key; tone(t, f, f, .24, .17, 'sawtooth', music); }
     next += 60 / (132 + 7 * audio.heat) / 2; beat++;
   }
 }

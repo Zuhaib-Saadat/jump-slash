@@ -50,4 +50,6 @@ if (isMainThread) {
     w.on('exit', () => { if (i === 0) return; });
   }
   process.on('exit', () => { console.log(`${jobs.length - left}/${jobs.length} checked, ${bad} failed`); if (bad || left) process.exitCode = 1; });
-} else for (const [n, v] of workerData) parentPort.postMessage({ n, v, ...solve(n, v) });
+} else for (const [n, v] of workerData) { // the search is partly random and can miss a route, so look wider before giving up
+  let r = solve(n, v); if (!r.ok) r = solve(n, v, 250); parentPort.postMessage({ n, v, ...r });
+}

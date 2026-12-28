@@ -21,7 +21,7 @@ canvas{image-rendering:pixelated;display:block}
 .menu{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:calc(var(--u)*5)}
 .title .menu{top:var(--title)}.pause .menu{top:var(--pause)}.over .menu{top:var(--over)}
 .more{display:contents}.portrait .more{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*6)}
-#ui .mid{min-height:calc(var(--u)*24)}
+#ui .mid{min-height:calc(var(--u)*24)}#ui .mid.maps{background:#2f6f8a;box-shadow:0 calc(var(--u)*2) 0 #15101f,inset 0 var(--u) 0 #6ac0dc}.portrait #ui .mid.maps{grid-column:1/3}
 .menu{flex-wrap:wrap}
 .portrait .menu{flex-wrap:nowrap;flex-direction:column;align-items:center;gap:calc(var(--u)*6)}
 #ui .big{min-height:calc(var(--u)*24);min-width:calc(var(--u)*80);padding:0 calc(var(--u)*8)}
@@ -69,3 +69,10 @@ body:not(.portrait) .design .view{height:auto}
 .card{display:flex;align-items:center;gap:calc(var(--u)*6);padding:calc(var(--u)*5) calc(var(--u)*6);margin-bottom:calc(var(--u)*4);background:#2c2146}
 .art{flex:none;width:calc(var(--u)*46);display:grid;place-items:center}.art canvas{width:calc(var(--u)*var(--cw));height:calc(var(--u)*var(--ch))}
 .about{flex:1;min-width:0;display:flex;flex-direction:column;gap:calc(var(--u)*5)}
+/* the map list leaves the world in view */
+.maps .see{flex:1;pointer-events:none}.maps .box{flex:none;max-height:62%;background:rgba(24,16,42,.86)}
+.maps .scroll{display:flex;flex-direction:column;gap:calc(var(--u)*5);padding-top:calc(var(--u)*6)}
+#ui .map{flex:none;flex-direction:column;align-items:flex-start;justify-content:center;gap:calc(var(--u)*4);min-height:calc(var(--u)*27);border-left:calc(var(--u)*4) solid var(--c)}
+#ui .map .px+.px{opacity:.75}
+.maps header::after{content:"";width:calc(var(--u)*20)}
+body:not(.portrait) .maps .panel{display:grid;grid-template:auto 1fr/56% 44%}body:not(.portrait) .maps header{grid-column:1/3}body:not(.portrait) .maps .box{max-height:none}
