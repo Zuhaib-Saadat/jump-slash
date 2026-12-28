@@ -44,3 +44,4 @@ To remove an entry, stop the server, edit the file and start it again.
 `audio.js` the sound, and `main.js` controls, effects and menus.
 
 Hosting: every push to `main` publishes `public/` to GitHub Pages (`.github/workflows/pages.yml`).
+`tools/stamp.mjs` gives each published version its own file addresses, and an open game moves to the newest version by itself at the main menu.

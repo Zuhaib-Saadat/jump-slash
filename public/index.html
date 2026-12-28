@@ -8,6 +8,21 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
+<script>
+// On the published copy (see tools/stamp.mjs): look for a newer version on opening, on coming back to the
+// tab and on returning to the menu, and load it unless a run is going on.
+const VERSION = '';
+window.checkUpdate = async () => {
+  if (!VERSION) return;
+  try {
+    const r = await fetch('version.txt', { cache: 'no-store' }), v = r.ok && (await r.text()).trim(), tried = JSON.parse(sessionStorage.getItem('jumpslash.update') || '[]');
+    if (!v || v === VERSION || window.gameBusy?.() || (tried[0] === v && Date.now() - tried[1] < 60000)) return;
+    sessionStorage.setItem('jumpslash.update', JSON.stringify([v, Date.now()]));
+    await fetch(location.href, { cache: 'reload' }); location.reload();
+  } catch { /* offline: play what is here */ }
+};
+checkUpdate(); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+</script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>

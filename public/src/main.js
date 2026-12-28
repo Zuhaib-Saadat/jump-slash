@@ -115,7 +115,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { pau
 addEventListener('blur', () => { release(); });
 
 // ---------------------------------------------------------------- states
-function go(s) { state = s; $('tPause').style.visibility = s === 'play' || s === 'pause' ? '' : 'hidden'; stateT = 0; release(); taps.length = 0; ui.show(s === 'play' ? null : s); }
+function go(s) { state = s; $('tPause').style.visibility = s === 'play' || s === 'pause' ? '' : 'hidden'; stateT = 0; release(); taps.length = 0; ui.show(s === 'play' ? null : s); if (s === 'title') window.checkUpdate?.(); }
+window.gameBusy = () => state !== 'title' || !!ui.panel; // no updating in the middle of something
 function begin(title) {
   const only = title ? 'flat' : qs.get('chunk') || undefined;
   sim = new Sim(+qs.get('seed') || (Math.random() * 1e9) | 0, { only, speed: title ? 120 : +qs.get('speed') || undefined, favor: MAPS[map].favor });
